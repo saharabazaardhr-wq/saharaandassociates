@@ -10,3 +10,10 @@ The website logs in with e-mail + password (Supabase Auth) and keeps the books i
 `meta/books`, `parties/*`, `vch_<fy>/*`). Only e-mails listed in `public.sa_allowed` can read or write (row level security).
 `supabase/sa_schema.sql` has the schema. To give someone access: `insert into public.sa_allowed(email) values ('x@y.com');`
 and that person needs a Supabase Auth user with the same e-mail. "Bina login" keeps the old browser-only mode.
+
+
+## Data safety
+- Every overwrite or delete of a record on the server is copied to `sa_docs_history` by a database trigger, so nothing is lost.
+- Backup & Data > *Server safe copy* lists recent changes (restore any old copy) and restores deleted records for a chosen time window.
+- Erase / Restore-from-file download a backup file first. Sample data can never hold bills: creating one asks to start your own books.
+- A signed-in server with no books starts empty (never sample data).

@@ -108,7 +108,8 @@
 
     enqueue(op) {
       const S = A.S;
-      if (!S || S.demo) return;
+      if (!S) return;
+      if (S.demo) { if (!this.demoWarned) { this.demoWarned = true; A.toast('Ye sample data hai, save nahi hoga. Pehle "Start my own books" dabayein.', 'bad'); setTimeout(() => { store.demoWarned = false; }, 8000); } return; }
       this.pending++; A.setStatus();
       this.q = this.q.then(() => this.run(op)).catch((e) => { this.failed++; console.warn('Save failed', e); A.toast('Could not save: ' + (e && e.message || 'unknown error'), 'bad'); }).then(() => { this.pending--; A.setStatus(); });
     },

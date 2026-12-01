@@ -178,8 +178,24 @@
     });
   }
 
+  // ----- server safe copy (history of every overwrite / delete, kept by a database trigger) -----
+  const H = 'sa_docs_history';
+  async function history(limit) {
+    return rest(H + '?select=hid,coll,id,op,changed_at,changed_by,data&order=changed_at.desc&limit=' + (limit || 40));
+  }
+  async function restoreVersion(hid) {
+    const rows = await rest(H + '?select=coll,id,data&hid=eq.' + encodeURIComponent(hid) + '&limit=1');
+    if (!rows || !rows.length) throw fail('That saved copy was not found.', 'rest');
+    const r = rows[0];
+    await rest(T() + '?on_conflict=coll,id', { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify([{ coll: r.coll, id: r.id, data: r.data, updated_at: nowIso() }]) });
+    return r;
+  }
+  async function restoreDeleted(since) {
+    return rest('rpc/sa_restore_deleted', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(since ? { p_since: since } : {}) });
+  }
+
   A.cloud = {
-    enabled,
+    enabled, history, restoreVersion, restoreDeleted,
     email: () => (sess && sess.email) || '',
     hasSession: () => !!sess,
     signOut, changePassword, admin,

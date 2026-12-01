@@ -513,11 +513,12 @@
 
   A.pages.data = function () {
     const S = A.S, m = A.store.mode;
-    const where = m === 'cloud' ? 'Your books are stored in your Claude account and open on any device you sign in to.' : m === 'local' ? 'Your books are stored in this browser only. Download a backup regularly.' : 'Your books are not being stored right now.';
+    const where = m === 'cloud' ? (A.store.kind === 'server' ? 'Your books are saved on the server. Login karke kisi bhi device par khulti hain.' : 'Your books are stored in your Claude account and open on any device you sign in to.') : m === 'local' ? 'Your books are stored in this browser only. Download a backup regularly.' : 'Your books are not being stored right now.';
     const empty0 = !S.vouchers.length && !S.parties.length;
     return pageHead('Backup & Data', where, '')
       + '<div class="cols2">' + panel('Backup', '<p>Download everything (company, parties, ledgers, vouchers) as one JSON file.</p><div class="row"><button type="button" class="btn pri" data-act="exportJSON">Download backup</button></div><p class="muted sm">' + S.parties.length + ' parties · ' + S.vouchers.length + ' vouchers · ' + S.accounts.length + ' ledgers</p>')
       + panel('Restore', '<p>Restore a backup file. This replaces all current data.</p><label class="fld"><span>Backup file (.json)</span><input type="file" id="importFile" accept=".json,application/json"></label><div class="row"><button type="button" class="btn" data-act="importJSON">Restore from file</button></div>') + '</div>'
+      + (A.store.kind === 'server' && m === 'cloud' ? panel('Server safe copy', '<p>Server har badlav aur delete se pehle purani copy alag rakhta hai. Galti se kuch mit jaye to yahin se wapas aa jata hai.</p><div class="row"><button type="button" class="btn" data-act="histLoad">Show recent changes</button><select id="histWin" class="sel"><option value="">Last deleted batch</option><option value="24">Last 24 hours</option><option value="168">Last 7 days</option><option value="all">Everything ever deleted</option></select><button type="button" class="btn" data-act="histRestoreAll">Restore deleted records</button></div><div id="histOut"></div>') : '')
       + panel('Start over', '<div class="row">' + (empty0 ? '<button type="button" class="btn" data-act="loadSample">Load sample data</button>' : '') + '<button type="button" class="btn dng" data-act="clearAll">Erase all data</button></div><p class="muted sm">Sample data is for trying the app. Erasing removes every party, voucher and ledger setting and cannot be undone, so download a backup first.</p>');
   };
 

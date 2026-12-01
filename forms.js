@@ -38,7 +38,8 @@
     { k: 'bankName', l: 'Bank name' }, { k: 'bankAcc', l: 'Account number' }, { k: 'ifsc', l: 'IFSC' },
     { k: 'notes', l: 'Notes', t: 'textarea', rows: 2, c: 'w2' },
   ];
-  A.forms.party = function (id, o) {
+  A.forms.party = async function (id, o) {
+    if (A.S.demo) { if (await A.confirm('Abhi <b>sample data</b> khula hai. Isme banayi party save nahi hoti.<br>Apni khaali books shuru karein?', 'Start my books')) A.startFresh(); return; }
     o = o || {};
     const p = id ? A.S.parties.find((x) => x.id === id) : Object.assign({ type: o.type || 'Customer', creditDays: 30, opening: '', openingType: o.type === 'Supplier' ? 'Cr' : 'Dr', stateCode: A.S.company.stateCode }, {});
     const used = id && (A.S.vouchers.some((v) => v.partyId === id || v.counter === 'p:' + id || v.paidFrom === 'p:' + id));
@@ -416,7 +417,13 @@
     });
   };
 
-  A.newVoucher = function (type, preset) {
+  const demoStop = async () => {
+    if (!A.S.demo) return false;
+    if (await A.confirm('Abhi <b>sample data</b> khula hai. Isme banaye bill save nahi hote.<br>Apni khaali books shuru karein?', 'Start my books')) A.startFresh();
+    return true;
+  };
+  A.newVoucher = async function (type, preset) {
+    if (await demoStop()) return;
     if (!A.S.accounts.length) return;
     if (type === 'sale' || type === 'purchase') {
       if (!A.S.parties.some((p) => (type === 'sale' ? p.type !== 'Supplier' : p.type !== 'Customer'))) { A.toast('Add a ' + (type === 'sale' ? 'customer' : 'supplier') + ' first, or use ＋ New inside the form.'); }
@@ -633,6 +640,14 @@
   };
 
   // ---------- backup helpers ----------
+  /** Downloads a backup file of the current books before anything destructive. */
+  A.autoBackup = function (tag) {
+    try {
+      const S = Object.assign({}, A.S); delete S.demo;
+      if (!(S.parties || []).length && !(S.vouchers || []).length) return;
+      A.deliver('sahara-books-backup-before-' + tag + '-' + today() + '.json', JSON.stringify(S, null, 1));
+    } catch (e) { console.warn('auto backup failed', e); }
+  };
   const fresh = () => { const S = E.defaultState(today()); return S; };
   A.startFresh = function () {
     A.S = fresh(); A.ui.fy = E.fyStartYear(today());
@@ -645,6 +660,7 @@
     try { data = JSON.parse(await file.text()); } catch (e) { A.toast('That file is not valid JSON.', 'bad'); return; }
     if (!data || !Array.isArray(data.accounts) || !Array.isArray(data.parties) || !Array.isArray(data.vouchers) || !data.company) { A.toast('This does not look like a Sahara books backup.', 'bad'); return; }
     if (!(await A.confirm('Replace all current data with this backup? <br><b>' + data.parties.length + ' parties, ' + data.vouchers.length + ' vouchers.</b>', 'Replace data', true))) return;
+    A.autoBackup('restore');
     const prevP = A.S.parties.map((p) => p.id), prevV = A.S.vouchers.map((v) => v.id);
     const S = Object.assign(fresh(), data); S.demo = false; delete S.migrate;
     A.S = S; A.ui.fy = E.fyStartYear(today());
@@ -722,6 +738,39 @@
     A.store.persistAll(); A.refresh(); location.hash = 'dashboard'; A.toast('Imported ' + r.imported + ' vouchers from Tally.');
   };
 
+  // ----- server safe copy -----
+  const histLabel = (r) => {
+    const d = r.data || {};
+    if (r.coll === 'meta') return 'Company setup / ledgers';
+    if (r.coll === 'parties') return 'Party: ' + (d.name || r.id);
+    if (/^vch_/.test(r.coll)) return (d.type ? d.type[0].toUpperCase() + d.type.slice(1) + ' ' : 'Voucher ') + (d.no || r.id) + (d.date ? ' · ' + d.date : '');
+    return r.coll + ' / ' + r.id;
+  };
+  A.H.histLoad = async () => {
+    const out = document.getElementById('histOut'); if (!out) return;
+    out.innerHTML = '<p class="muted sm">Loading…</p>';
+    try {
+      const rows = await A.cloud.history(40);
+      if (!rows.length) { out.innerHTML = '<p class="muted sm">Abhi tak koi purani copy nahi (kuch bhi badla ya delete nahi hua).</p>'; return; }
+      const esc = A.u.esc || ((x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])));
+      out.innerHTML = '<div class="tblwrap"><table class="tbl"><thead><tr><th>When</th><th>By</th><th>What happened</th><th>Record</th><th></th></tr></thead><tbody>'
+        + rows.map((r) => '<tr><td>' + esc(new Date(r.changed_at).toLocaleString('en-IN')) + '</td><td>' + esc(r.changed_by || '') + '</td><td>' + (r.op === 'DELETE' ? 'Deleted' : 'Changed (old copy)') + '</td><td>' + esc(histLabel(r)) + '</td><td><button type="button" class="btn sm" data-act="histRestore" data-hid="' + r.hid + '">Restore this copy</button></td></tr>').join('')
+        + '</tbody></table></div>';
+    } catch (e) { out.innerHTML = '<div class="err">' + (e && e.message || 'Could not load') + '</div>'; }
+  };
+  A.H.histRestore = async (el) => {
+    if (!(await A.confirm('Is purani copy ko wapas lagayein? Abhi wali copy bhi history me safe rahegi.', 'Restore'))) return;
+    try { await A.cloud.restoreVersion(el.dataset.hid); A.toast('Restored. Page reload ho raha hai…'); setTimeout(() => location.reload(), 900); }
+    catch (e) { A.toast('Restore nahi hua: ' + (e && e.message || ''), 'bad'); }
+  };
+  A.H.histRestoreAll = async () => {
+    const sel = document.getElementById('histWin'); const w = sel ? sel.value : '';
+    const since = w === 'all' ? '2000-01-01T00:00:00Z' : w ? new Date(Date.now() - Number(w) * 3600e3).toISOString() : null;
+    if (!(await A.confirm('Server se delete hue records (jo ab books me nahi hain) wapas laayein? Company setup bhi delete se pehle wali ho jayegi.', 'Restore deleted'))) return;
+    try { const n = await A.cloud.restoreDeleted(since); A.toast(n ? n + ' record wapas aaye. Page reload ho raha hai…' : 'Is samay me koi delete hua record nahi mila.'); if (n) setTimeout(() => location.reload(), 1100); }
+    catch (e) { A.toast('Restore nahi hua: ' + (e && e.message || ''), 'bad'); }
+  };
+
   A.H.csv = (el) => { const k = el.dataset.k; A.deliver('Sahara_' + k + '_FY' + E.fyLabel(A.ui.fy) + '.csv', E.toCSV(A.csvFor(k))); };
   A.H.exportJSON = () => { const S = Object.assign({}, A.S); delete S.demo; A.deliver('sahara-books-backup-' + today() + '.json', JSON.stringify(S, null, 1)); };
   A.H.importJSON = importFile;
@@ -731,7 +780,8 @@
     A.S = E.sampleData(today()); A.S.demo = true; A.ui.fy = E.fyStartYear(today()); A.refresh(); A.toast('Sample data loaded. Nothing is saved until you start your own books.');
   };
   A.H.clearAll = async () => {
-    if (!(await A.confirm('Erase <b>all</b> parties, vouchers and settings? This cannot be undone.', 'Erase everything', true))) return;
+    if (!(await A.confirm('Erase <b>all</b> parties, vouchers and settings?<br>Ek backup file apne aap download ho jayegi, aur server par bhi purani copy safe rahegi.', 'Erase everything', true))) return;
+    A.autoBackup('erase');
     const pp = A.S.parties.map((p) => p.id), vv = A.S.vouchers.map((v) => v.id);
     A.S = fresh(); A.store.persistAll(); A.store.purge(pp, vv); A.ui.fy = E.fyStartYear(today()); A.refresh(); A.toast('All data erased');
   };
@@ -804,6 +854,8 @@
       A.S = S;
       if (!S.items.length && S.vouchers.some((v) => v.type === 'sale' || v.type === 'purchase')) { if (E.syncAll(S)) A.saveMeta(); }
       if (S.migrate) { delete S.migrate; A.store.persistAll(); if (A.store.reconcile) { A.store.purge(A.store.reconcile.p, A.store.reconcile.v); A.store.reconcile = null; } }
+    } else if (A.store.kind === 'server' && A.store.mode === 'cloud') {
+      A.S = fresh(); A.store.persistAll();
     } else { A.S = E.sampleData(today()); A.S.demo = true; }
     A.ui.fy = E.fyStartYear(today());
     if (A.fyList().indexOf(A.ui.fy) < 0) A.ui.fy = A.fyList()[A.fyList().length - 1];

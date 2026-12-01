@@ -19,3 +19,10 @@ alter table public.sa_allowed add column if not exists role text not null defaul
 alter table public.sa_allowed add column if not exists managed boolean not null default false;
 alter table public.sa_allowed add column if not exists created_at timestamptz not null default now();
 update public.sa_allowed set role = 'admin' where lower(email) = 'saharabazaar.dhr@gmail.com';
+
+-- Data safety (migrations "sa_docs_history_safety" and "sa_restore_deleted_v2"):
+-- every UPDATE/DELETE on sa_docs copies the old row into sa_docs_history (trigger sa_docs_audit_trg, security definer).
+-- History cannot be edited or erased from the app (select-only policy), and TRUNCATE on sa_docs is blocked.
+-- sa_restore_deleted(p_since) (admin only) re-creates deleted records from a time window, restores the company setup
+-- from just before that deletion batch, and rebuilds meta.shards.
+-- Table + trigger + function definitions are in the applied migrations; see the Supabase project for the full SQL.
