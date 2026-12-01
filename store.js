@@ -53,6 +53,15 @@
             vs.forEach((q, i) => q.docs.forEach((d) => { const v = clone(d.data()); S.vouchers.push(v); this.shardOf.set(v.id, years[i]); }));
           }
           const local = this.readLocal();
+          const hasData = (x) => !!(x && ((x.parties || []).length || (x.vouchers || []).length));
+          if (this.kind === 'server' && hasData(local) && !hasData(S)) {
+            // the server only has an empty setup, this browser has real books: upload them instead of hiding them
+            this.clearDirty(); this.reconcile = null; local.migrate = true; return local;
+          }
+          if (this.kind === 'server' && hasData(local) && hasData(S) && (local.vouchers || []).length !== S.vouchers.length) {
+            // both have books: the server wins, but keep this browser's copy so nothing is lost
+            try { localStorage.setItem(LS_KEY + '-prev', JSON.stringify(local)); } catch (e) { /* ignore */ }
+          }
           if (this.kind === 'server' && this.dirty() && local) {
             // changes were made while the server could not be reached
             if (!S || window.confirm('Offline rehte hue kiye gaye changes mile hain. Unhe server par upload karein?\n\nOK = upload karein\nCancel = server ka data lein (offline changes hat jayenge)')) {
