@@ -17,3 +17,6 @@ and that person needs a Supabase Auth user with the same e-mail. "Bina login" ke
 - Backup & Data > *Server safe copy* lists recent changes (restore any old copy) and restores deleted records for a chosen time window.
 - Erase / Restore-from-file download a backup file first. Sample data can never hold bills: creating one asks to start your own books.
 - A signed-in server with no books starts empty (never sample data).
+
+## Look and feel
+Forest-green sidebar with icons and a books-health box, cream background, pastel stat cards, serif headings (Fraunces + DM Sans). Dashboard: welcome header with quick add, six KPI cards with mini charts, sales trend, expense donut, top customers, alerts (overdue, payables, out of stock), GST flow and customer overview.

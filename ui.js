@@ -126,42 +126,110 @@
   const partyLink = (id) => { const p = A.idx.partyById.get(id); return p ? '<a href="#party-' + id + '" class="lnk">' + esc(p.name) + '</a>' : '<span class="muted">(deleted party)</span>'; };
 
   // ---------- Dashboard ----------
+  const LEAF = '<svg class="leaf" viewBox="0 0 64 76" aria-hidden="true"><path d="M32 74V38" stroke="#23503f" stroke-width="2.2" stroke-linecap="round" fill="none"/><path d="M32 40C14 36 8 22 10 8c14 2 24 12 22 32z" fill="#7aa98c"/><path d="M32 46c16-3 24-14 24-28-14 1-25 10-24 28z" fill="#a9c7b2"/><path d="M32 58C20 56 14 48 14 38c10 1 18 8 18 20z" fill="#3b7a5c"/><path d="M32 40c-6-8-10-18-10-28" stroke="#fff" stroke-opacity=".45" stroke-width="1.4" fill="none"/></svg>';
+  const kIc = {
+    sales: '<path d="M3 17l6-6 4 4 8-9"/><path d="M15 6h6v6"/>', purchases: '<path d="M6 7h12l1 13H5L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/>',
+    profit: '<circle cx="12" cy="12" r="9"/><path d="M12 7v10M9.5 9.5c0-1 1-1.8 2.5-1.8s2.5.8 2.5 1.8-1 1.6-2.5 1.9-2.5.9-2.5 1.9 1 1.8 2.5 1.8 2.5-.8 2.5-1.8"/>',
+    recv: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8.5 12.5L12 16l3.5-3.5"/>', pay: '<circle cx="12" cy="12" r="9"/><path d="M12 16V8M8.5 11.5L12 8l3.5 3.5"/>',
+    cash: '<rect x="3" y="6" width="18" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6.5 9.5v.01M17.5 14.5v.01"/>',
+    out: '<path d="M12 3v12M7 8l5-5 5 5M4 20h16"/>', inp: '<path d="M12 21V9M7 16l5 5 5-5M4 4h16"/>', net: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  };
+  const kico = (k) => '<svg viewBox="0 0 24 24" aria-hidden="true">' + (kIc[k] || '') + '</svg>';
+  const sparkBars = (vals, label) => {
+    const W = 100, H = 30, n = vals.length, bw = W / n, mx = Math.max(1, ...vals);
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img" aria-label="' + label + '">' + vals.map((v, i) => { const h = Math.max(2, (H - 2) * v / mx); return '<rect class="fl' + (i === n - 1 ? ' last' : '') + '" x="' + (i * bw + bw * 0.16) + '" y="' + (H - h) + '" width="' + (bw * 0.68) + '" height="' + h + '" rx="1.6"/>'; }).join('') + '</svg>';
+  };
+  const delta = (cur, prev) => { if (!(prev > 0)) return ''; const d = (cur - prev) / prev * 100; return '<span class="' + (d >= 0 ? 'up' : 'dn') + '"><b>' + (d >= 0 ? '▲' : '▼') + ' ' + Math.abs(d).toFixed(0) + '%</b></span> vs last month'; };
+  const COLS = ['#23503f', '#e7a3a8', '#d4a94a', '#8fb59a', '#c9786f', '#b9c9a8', '#7e9db3'];
+  const donut = (rows) => {
+    const tot = rows.reduce((a, r) => a + r.amt, 0) || 1; let off = 0;
+    const segs = rows.map((r, i) => { const pc = r.amt / tot * 100; const e = '<circle cx="21" cy="21" r="15.9155" fill="none" stroke="' + COLS[i % COLS.length] + '" stroke-width="6.2" stroke-dasharray="' + pc.toFixed(3) + ' ' + (100 - pc).toFixed(3) + '" stroke-dashoffset="' + (-off).toFixed(3) + '" transform="rotate(-90 21 21)"><title>' + esc(r.name) + ' ₹' + fmt(r.amt) + '</title></circle>'; off += pc; return e; }).join('');
+    return '<svg class="donut" viewBox="0 0 42 42" role="img" aria-label="Expense breakdown"><circle cx="21" cy="21" r="15.9155" fill="none" stroke="var(--line2)" stroke-width="6.2"/>' + segs + '<text x="21" y="20.5" text-anchor="middle" class="c">₹' + short(tot) + '</text><text x="21" y="26" text-anchor="middle" class="c2">total</text></svg>';
+  };
+
   A.pages.dashboard = function () {
     const S = A.S, st = A.stats(), P = st.P;
-    const quick = '<div class="quick">' + [['sale', 'New sale'], ['purchase', 'New purchase'], ['receipt', 'Receipt'], ['payment', 'Payment'], ['expense', 'Expense']].map((x) => '<button type="button" class="btn" data-act="newV" data-t="' + x[0] + '">＋ ' + x[1] + '</button>').join('') + '</div>';
+    const tot = (l) => r2(l.reduce((t, x) => t + x.amt, 0));
+    const fm0 = (n) => Math.round(n).toLocaleString('en-IN');
+    const quick = '<div class="qa"><div class="qh">Quick add</div>' + [['sale', 'New sale'], ['purchase', 'Purchase'], ['receipt', 'Receipt'], ['payment', 'Payment'], ['expense', 'Expense']].map((x) => '<button type="button" class="btn" data-act="newV" data-t="' + x[0] + '">＋ ' + x[1] + '</button>').join('') + '</div>';
+    const rng = E.fyRange(A.ui.fy);
+    const head = '<div class="welcome"><div class="wl">' + LEAF + '<div><h1>Welcome back!</h1><p>Here’s your business at a glance</p><div class="co">' + esc(S.company.name || '') + ' · ' + fyTxt() + ' · ' + fdate(rng.from) + ' – ' + fdate(rng.to) + '</div></div></div>' + quick + '</div>';
     if (!S.vouchers.length && !S.parties.length) {
-      return pageHead('Dashboard', fyTxt()) + panel('Start your books', '<ol class="steps"><li><b>Company Profile</b> — name, address, bank details and invoice settings.</li><li><b>Taxation</b> — GSTIN, PAN and filing frequency.</li><li><b>Party Profiles</b> — add your customers and suppliers with opening balances.</li><li><b>Record vouchers</b> — sales, purchases, receipts, payments, expenses and contra entries.</li></ol><div class="row"><a class="btn pri" href="#company">Open Company Profile</a><button type="button" class="btn" data-act="newParty">Add first party</button><button type="button" class="btn" data-act="loadSample">Load sample data</button></div>');
+      return head + panel('Start your books', '<ol class="steps"><li><b>Company Profile</b> — name, address, bank details and invoice settings.</li><li><b>Taxation</b> — GSTIN, PAN and filing frequency.</li><li><b>Party Profiles</b> — add your customers and suppliers with opening balances.</li><li><b>Record vouchers</b> — sales, purchases, receipts, payments, expenses and contra entries.</li></ol><div class="row"><a class="btn pri" href="#company">Open Company Profile</a><button type="button" class="btn" data-act="newParty">Add first party</button><button type="button" class="btn" data-act="loadSample">Load sample data</button></div>');
     }
-    const maxV = Math.max(1, ...st.months.map((m) => Math.max(m.sales, m.purch)));
+    // current month window
+    const mons = st.months, tk = today().slice(0, 7);
+    let ci = mons.findIndex((m) => m.key === tk);
+    if (ci < 0) { ci = -1; mons.forEach((m, i) => { if (m.sales || m.purch) ci = i; }); if (ci < 0) ci = mons.length - 1; }
+    const win = mons.slice(Math.max(0, ci - 5), ci + 1);
+    const cur = mons[ci], prev = ci > 0 ? mons[ci - 1] : null;
+    // overdue receivables
+    const odAll = st.parties.filter((x) => x.kind === 'debtor').map((x) => ({ x, a: E.ageing(S, A.idx, x.p.id, 'Dr', st.asOf) })).filter((r) => r.a.overdue > 0.5).sort((a, b) => b.a.overdue - a.a.overdue);
+    const odTot = r2(odAll.reduce((t, r) => t + r.a.overdue, 0));
+    const payAll = st.parties.filter((x) => x.kind === 'creditor');
+    const margin = P.turnover ? Math.max(0, Math.min(100, P.netPct)) : 0;
+    const kpi = (cls, ic, label, val, dline, foot, neg) => '<div class="kpi ' + cls + '"><div class="kh">' + kico(ic) + label + '</div><div class="kv2' + (neg ? ' neg' : '') + '">' + val + '</div><div class="kd">' + dline + '</div><div class="ks">' + foot + '</div></div>';
+    const kpis = '<div class="kpis">'
+      + kpi('sage', 'sales', 'Sales', '₹' + fm0(P.turnover), delta(cur.sales, prev ? prev.sales : 0) || 'Before GST, ' + fyTxt(), sparkBars(win.map((m) => m.sales), 'Sales, last months') + '<div class="lbl">Last ' + win.length + ' months</div>')
+      + kpi('blush', 'purchases', 'Purchases', '₹' + fm0(tot(P.purch)), delta(cur.purch, prev ? prev.purch : 0) || 'Before GST, ' + fyTxt(), sparkBars(win.map((m) => m.purch), 'Purchases, last months') + '<div class="lbl">Last ' + win.length + ' months</div>')
+      + kpi('sage', 'profit', 'Net profit', '₹' + fm0(P.net), P.turnover ? '<b>' + P.netPct.toFixed(1) + '%</b> margin on sales' : 'No sales yet', '<div class="meter"><i style="width:' + margin.toFixed(1) + '%"></i></div><div class="mt">Net margin</div>', P.net < 0)
+      + kpi('butter', 'recv', 'To receive', '₹' + fm0(st.receivable), odTot > 0.5 ? '<b class="dn">₹' + fm0(odTot) + '</b> overdue' : 'Nothing overdue', '<div class="meter"><i style="width:' + (st.receivable > 0 ? Math.min(100, odTot / st.receivable * 100).toFixed(1) : 0) + '%"></i></div><div class="mt">Overdue share of debtors</div>')
+      + kpi('blush', 'pay', 'To pay', '₹' + fm0(st.payable), payAll.length + ' supplier' + (payAll.length === 1 ? '' : 's') + ' to pay', '<div class="meter"><i style="width:' + (st.receivable + st.payable > 0 ? (st.payable / (st.receivable + st.payable) * 100).toFixed(1) : 0) + '%"></i></div><div class="mt">Payables vs receivables</div>')
+      + kpi('sky', 'cash', 'Cash &amp; bank', '₹' + fm0(st.cashBank), 'Closing balance', '<div class="mt">As on ' + fdate(st.to < today() ? st.to : today()) + '</div>', st.cashBank < 0)
+      + '</div>';
+    // sales trend chart: bars + margin line
+    const maxV = Math.max(1, ...mons.map((m) => Math.max(m.sales, m.purch)));
     const nice = (() => { const p = Math.pow(10, Math.floor(Math.log10(maxV))); const f = maxV / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p; })();
-    const W = 640, H = 230, L = 52, B = 28, T = 10, R = 8, cw = (W - L - R) / 12, ch = H - B - T;
-    let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" class="chart" role="img" aria-label="Monthly sales and purchases">';
+    const W = 640, H = 270, L = 50, B = 28, T = 12, R = 8, cw = (W - L - R) / 12, ch = H - B - T;
+    let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" class="chart" role="img" aria-label="Monthly sales, purchases and margin">';
     for (let i = 0; i <= 4; i++) { const y = T + ch - ch * i / 4; svg += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y + '" y2="' + y + '" class="grid"/><text x="' + (L - 6) + '" y="' + (y + 4) + '" text-anchor="end" class="ax">' + short(nice * i / 4) + '</text>'; }
-    st.months.forEach((m, i) => {
-      const x = L + i * cw, bw = cw * 0.34, hs = ch * m.sales / nice, hp = ch * m.purch / nice;
-      svg += '<rect x="' + (x + cw * 0.12) + '" y="' + (T + ch - hs) + '" width="' + bw + '" height="' + hs + '" class="b-s"><title>' + m.label + ' sales ₹' + fmt(m.sales) + '</title></rect>';
-      svg += '<rect x="' + (x + cw * 0.12 + bw + 2) + '" y="' + (T + ch - hp) + '" width="' + bw + '" height="' + hp + '" class="b-p"><title>' + m.label + ' purchases ₹' + fmt(m.purch) + '</title></rect>';
+    let pts = [];
+    mons.forEach((m, i) => {
+      const x = L + i * cw, bw = cw * 0.32, hs = ch * m.sales / nice, hp = ch * m.purch / nice, mg = Math.max(0, m.sales - m.purch);
+      svg += '<rect x="' + (x + cw * 0.14) + '" y="' + (T + ch - hs) + '" width="' + bw + '" height="' + hs + '" class="b-s"><title>' + m.label + ' sales ₹' + fmt(m.sales) + '</title></rect>';
+      svg += '<rect x="' + (x + cw * 0.14 + bw + 2) + '" y="' + (T + ch - hp) + '" width="' + bw + '" height="' + hp + '" class="b-p"><title>' + m.label + ' purchases ₹' + fmt(m.purch) + '</title></rect>';
       svg += '<text x="' + (x + cw / 2) + '" y="' + (H - 8) + '" text-anchor="middle" class="ax">' + m.label.slice(0, 3) + '</text>';
+      if (m.sales || m.purch) pts.push([x + cw / 2, T + ch - ch * mg / nice, m]);
     });
+    if (pts.length > 1) svg += '<polyline fill="none" stroke="var(--c-g)" stroke-width="2.2" stroke-linejoin="round" points="' + pts.map((q) => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' ') + '"/>';
+    pts.forEach((q) => { svg += '<circle cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="3" fill="var(--panel)" stroke="var(--c-g)" stroke-width="2"><title>' + q[2].label + ' margin ₹' + fmt(q[2].sales - q[2].purch) + '</title></circle>'; });
     svg += '</svg>';
-    // attention lists
-    const od = st.parties.filter((x) => x.kind === 'debtor').map((x) => ({ x, a: E.ageing(S, A.idx, x.p.id, 'Dr', st.asOf) })).filter((r) => r.a.overdue > 0.5).sort((a, b) => b.a.overdue - a.a.overdue).slice(0, 5);
-    const pay = st.parties.filter((x) => x.kind === 'creditor').map((x) => ({ x, a: E.ageing(S, A.idx, x.p.id, 'Cr', st.asOf) })).filter((r) => r.a.net > 0.5).sort((a, b) => b.a.net - a.a.net).slice(0, 5);
-    const lst = (rows, key) => rows.length ? '<table class="tbl compact"><tbody>' + rows.map((r) => '<tr><td>' + partyLink(r.x.p.id) + '</td><td class="n">' + fmt(r.a[key]) + '</td></tr>').join('') + '</tbody></table>' : empty('Nothing here.');
+    const trend = panel('Sales trend · ' + fyTxt(), svg + '<div class="legend"><span><i class="sw s"></i>Sales</span><span><i class="sw p"></i>Purchases</span><span><i class="sw g"></i>Margin (sales − purchases)</span></div>');
+    // expense donut
+    let ex = [{ name: 'Purchases', amt: tot(P.purch) }].concat(P.dexp.map((r) => ({ name: r.name, amt: r.amt })), P.iexp.map((r) => ({ name: r.name, amt: r.amt }))).filter((r) => r.amt > 0.5).sort((a, b) => b.amt - a.amt);
+    if (ex.length > 6) { const rest = ex.slice(5).reduce((t, r) => t + r.amt, 0); ex = ex.slice(0, 5).concat([{ name: 'Other', amt: rest }]); }
+    const exT = ex.reduce((t, r) => t + r.amt, 0) || 1;
+    const expo = panel('Expense breakdown', ex.length ? '<div class="donutw">' + donut(ex) + '<ul class="dleg">' + ex.map((r, i) => '<li><i style="background:' + COLS[i % COLS.length] + '"></i><span class="nm">' + esc(r.name) + '</span><b>' + (r.amt / exT * 100).toFixed(0) + '%</b></li>').join('') + '</ul></div>' : empty('No expenses or purchases yet.'));
+    // top customers
+    const by = new Map(); S.vouchers.forEach((v) => { if (v.type === 'sale' && v.date >= rng.from && v.date <= rng.to) { const e = by.get(v.partyId) || { n: 0, amt: 0 }; e.n++; e.amt += v.taxable; by.set(v.partyId, e); } });
+    const custs = [...by.entries()].map(([id, e]) => ({ id, n: e.n, amt: r2(e.amt) })).sort((a, b) => b.amt - a.amt);
+    const cTot = custs.reduce((t, c) => t + c.amt, 0) || 1;
+    const topP = panel('Top customers', custs.length ? '<table class="tbl top5"><thead><tr><th>Customer</th><th class="n">Sales</th><th>Share</th></tr></thead><tbody>' + custs.slice(0, 5).map((c) => '<tr><td class="nm">' + partyLink(c.id) + '</td><td class="n">' + fmt(c.amt) + '</td><td><div class="share"><div class="meter"><i style="width:' + (c.amt / cTot * 100).toFixed(1) + '%"></i></div><small>' + (c.amt / cTot * 100).toFixed(0) + '%</small></div></td></tr>').join('') + '</tbody></table>' : empty('No sales yet.'));
+    // alerts
+    const ageChip = (a) => (a.buckets[3] + a.buckets[4] > 0.5 ? '<span class="pill bad">60+ days</span>' : a.buckets[2] > 0.5 ? '<span class="pill warn">31–60 days</span>' : '<span class="pill">1–30 days</span>');
+    const alRows = odAll.slice(0, 5).map((r) => '<tr><td class="nm">' + partyLink(r.x.p.id) + '</td><td class="n">' + fmt(r.a.overdue) + '</td><td>' + ageChip(r.a) + '</td></tr>').join('');
+    const pay5 = payAll.map((x) => ({ x, a: E.ageing(S, A.idx, x.p.id, 'Cr', st.asOf) })).filter((r) => r.a.net > 0.5).sort((a, b) => b.a.net - a.a.net).slice(0, 4);
+    let outSt = []; try { const im = E.itemStock(S); outSt = (S.items || []).map((i) => ({ name: i.name, q: (im.get(E.itemKey ? E.itemKey(i.name) : i.name) || {}).onHand })).filter((i) => i.q != null && i.q <= 0).slice(0, 4); } catch (e) { outSt = []; }
+    const alerts = panel('Alerts', '<div class="altsec">Overdue receivables</div>' + (alRows ? '<table class="tbl top5"><thead><tr><th>Party</th><th class="n">Overdue ₹</th><th>Age</th></tr></thead><tbody>' + alRows + '</tbody></table>' : '<div class="empty">No overdue receivables.</div>')
+      + (pay5.length ? '<div class="altsec">Largest payables</div><table class="tbl top5"><tbody>' + pay5.map((r) => '<tr><td class="nm">' + partyLink(r.x.p.id) + '</td><td class="n">' + fmt(r.a.net) + '</td></tr>').join('') + '</tbody></table>' : '')
+      + (outSt.length ? '<div class="altsec">Out of stock</div><table class="tbl top5"><tbody>' + outSt.map((i) => '<tr><td class="nm">' + esc(i.name) + '</td><td class="n"><span class="pill bad">Out of stock</span></td></tr>').join('') + '</tbody></table>' : ''),
+      '<a class="lnk" href="#debtors">All debtors</a>');
+    // gst flow
+    const g = st.gst.total, gn = g.net;
+    const stp = (cls, ic, lbl, v) => '<div class="st ' + cls + '"><i>' + kico(ic) + '</i>' + lbl + '<b>₹' + short(v) + '</b></div>';
+    const gstP = panel('GST at a glance', '<div class="flow">' + stp('', 'out', 'Output tax', g.out) + stp('', 'inp', 'Input credit', g.inp) + stp(gn >= 0 ? 'hot' : 'neg', 'net', gn >= 0 ? 'Payable' : 'Credit', Math.abs(gn)) + '</div><div class="altsec" style="margin-top:14px">Output less input, ' + fyTxt() + '</div><div class="row" style="margin-top:6px"><a class="btn sm" href="#taxation">Open Taxation</a></div>');
+    // customer overview
+    const nCust = S.parties.filter((p) => p.type !== 'Supplier').length;
+    const nSales = custs.reduce((t, c) => t + c.n, 0);
+    const avgInv = nSales ? r2(custs.reduce((t, c) => t + c.amt, 0) / nSales) : 0;
+    const repeat = custs.filter((c) => c.n > 1).length;
+    const topC = custs[0];
+    const custP = panel('Customer overview', '<div class="cust"><div><b>' + nCust + '</b><span>Customers</span></div><div><b>' + repeat + '</b><span>Repeat buyers</span></div><div><b>₹' + short(avgInv) + '</b><span>Avg invoice</span></div></div>' + (topC ? '<div class="topc"><span class="star">★</span><div><small>Top customer</small>' + esc(A.partyName(topC.id)) + '</div><b>₹ ' + fmt(topC.amt) + '</b></div>' : ''));
     const recent = A.idx.vouchers.slice().reverse().slice(0, 8);
     const rt = '<div class="scroll"><table class="tbl"><thead><tr><th>Date</th><th>Type</th><th>No.</th><th>Particulars</th><th class="n">Amount</th></tr></thead><tbody>' + recent.map((v) => '<tr><td>' + fdate(v.date) + '</td><td>' + typeChip(v.type) + '</td><td>' + viewBtn(v.id, v.no) + '</td><td>' + esc(voucherParticulars(v)) + '</td><td class="n">' + fmt(E.voucherAmount(v)) + '</td></tr>').join('') + '</tbody></table></div>';
-    const gnet = st.gst.total.net;
-    return pageHead('Dashboard', fyTxt() + ' · ' + esc(S.company.name), quick)
-      + '<div class="tiles">'
-      + tile('Sales (before GST)', '₹ ' + fmt(P.turnover), E.TYPE_LABEL.sale + ' invoices in ' + fyTxt())
-      + tile('Net profit', '₹ ' + fmt(P.net), P.turnover ? P.netPct.toFixed(1) + '% of sales' : '', P.net < 0 ? 'neg' : '')
-      + tile('To receive', '₹ ' + fmt(st.receivable), 'Sundry debtors', '')
-      + tile('To pay', '₹ ' + fmt(st.payable), 'Sundry creditors', '')
-      + tile('Cash & bank', '₹ ' + fmt(st.cashBank), 'Closing balance', st.cashBank < 0 ? 'neg' : '')
-      + tile(gnet >= 0 ? 'GST payable' : 'GST credit', '₹ ' + fmt(Math.abs(gnet)), 'Output less input, ' + fyTxt(), '')
-      + '</div>'
-      + '<div class="cols2">' + panel('Sales and purchases by month', svg + '<div class="legend"><span><i class="sw s"></i>Sales</span><span><i class="sw p"></i>Purchases</span></div>')
-      + '<div class="stack">' + panel('Overdue receivables', lst(od, 'overdue'), '<a class="lnk" href="#debtors">All debtors</a>') + panel('Largest payables', lst(pay, 'net'), '<a class="lnk" href="#creditors">All creditors</a>') + '</div></div>'
+    return head + kpis
+      + '<div class="drow r2">' + trend + expo + topP + '</div>'
+      + '<div class="drow r3">' + alerts + gstP + custP + '</div>'
       + panel('Recent vouchers', rt, '<a class="lnk" href="#daybook">Day Book</a>');
   };
 
@@ -568,12 +636,45 @@
     ['Setup', [['company', 'Company Profile'], ['accounts', 'Ledgers'], ['tally', 'Import from Tally'], ['data', 'Backup & Data'], ['security', 'Security']]],
   ];
   const routeName = () => (location.hash || '#dashboard').slice(1) || 'dashboard';
+  const IC = {
+    dashboard: '<rect x="3" y="3" width="7" height="9" rx="1.6"/><rect x="14" y="3" width="7" height="5" rx="1.6"/><rect x="14" y="12" width="7" height="9" rx="1.6"/><rect x="3" y="16" width="7" height="5" rx="1.6"/>',
+    sales: '<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.2"/>',
+    purchases: '<path d="M6 7h12l1 13H5L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/>',
+    receipts: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8.5 12.5L12 16l3.5-3.5"/>',
+    payments: '<circle cx="12" cy="12" r="9"/><path d="M12 16V8M8.5 11.5L12 8l3.5 3.5"/>',
+    expenses: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 10h18M7 15h4"/>',
+    contra: '<path d="M17 3l4 4-4 4"/><path d="M3 11V9a2 2 0 0 1 2-2h16"/><path d="M7 21l-4-4 4-4"/><path d="M21 13v2a2 2 0 0 1-2 2H3"/>',
+    daybook: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4z"/><path d="M9 4v16M12.5 9h4"/>',
+    items: '<path d="M3 7.5L12 3l9 4.5v9L12 21l-9-4.5v-9z"/><path d="M3 7.5L12 12l9-4.5M12 12v9"/>',
+    parties: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/>',
+    ledger: '<path d="M7 3h8l4 4v14H7V3z"/><path d="M15 3v4h4M10 12h6M10 16h6"/>',
+    debtors: '<circle cx="10" cy="8" r="3.5"/><path d="M3.5 20a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6"/>',
+    creditors: '<circle cx="10" cy="8" r="3.5"/><path d="M3.5 20a6.5 6.5 0 0 1 13 0M16 11h6"/>',
+    pnl: '<path d="M5 20V11M11 20V4M17 20v-6M2 20h20"/>',
+    'balance-sheet': '<path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/>',
+    'trial-balance': '<path d="M12 3v18M6 21h12M5 7h14"/><path d="M5 7l-3 7a3 3 0 0 0 6 0L5 7zM19 7l-3 7a3 3 0 0 0 6 0l-3-7z"/>',
+    taxation: '<path d="M19 5L5 19"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/>',
+    company: '<path d="M4 21V5l8-2v18"/><path d="M12 9l8 2v10M2 21h20M8 8v.01M8 12v.01M8 16v.01M16 15v.01M16 18v.01"/>',
+    accounts: '<path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>',
+    tally: '<path d="M12 3v12M7 11l5 5 5-5M4 20h16"/>',
+    data: '<ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
+    security: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/>',
+  };
+  A.icon = (k, cls) => '<svg class="' + (cls || 'ni') + '" viewBox="0 0 24 24" aria-hidden="true">' + (IC[k] || '') + '</svg>';
   A.buildNav = function () {
-    document.getElementById('nav').innerHTML = NAV.map((g) => '<div class="ng"><div class="nl">' + g[0] + '</div>' + g[1].map((i) => '<a href="#' + i[0] + '" data-r="' + i[0] + '">' + i[1] + '</a>').join('') + '</div>').join('');
+    document.getElementById('nav').innerHTML = NAV.map((g) => '<div class="ng"><div class="nl">' + g[0] + '</div>' + g[1].map((i) => '<a href="#' + i[0] + '" data-r="' + i[0] + '">' + A.icon(i[0]) + '<span>' + i[1] + '</span></a>').join('') + '</div>').join('');
   };
   A.chrome = function () {
     const S = A.S; if (!S) return;
     document.getElementById('coName').textContent = S.company.name || 'Your company';
+    const sub = document.getElementById('coSub'); if (sub) sub.textContent = 'Books of account · FY ' + E.fyLabel(A.ui.fy);
+    const sf = document.getElementById('sideFoot');
+    if (sf) {
+      let ok = true; try { ok = E.trialBalance(S, A.idx, A.ui.fy).tally; } catch (e) { ok = true; }
+      const last = S.vouchers.reduce((m, v) => (v.date > m ? v.date : m), '');
+      sf.hidden = false;
+      sf.innerHTML = '<div class="sf-h">BOOKS HEALTH</div><div class="sf-s' + (ok ? '' : ' bad') + '"><i></i>' + (ok ? 'Trial balance tallies' : 'Trial balance differs') + '</div><div class="sf-d">LATEST ENTRY<b>' + (last ? fdate(last) : 'No entries yet') + '</b></div>';
+    }
     const fy = document.getElementById('fySel');
     fy.innerHTML = A.fyList().map((y) => '<option value="' + y + '"' + (y === A.ui.fy ? ' selected' : '') + '>FY ' + E.fyLabel(y) + '</option>').join('');
     const b = document.getElementById('banner');
