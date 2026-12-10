@@ -19,6 +19,19 @@
     A.store.enqueue({ kind: 'voucher', id });
     A.refresh();
   };
+  A.upsertPO = function (o) {
+    if (!Array.isArray(A.S.pos)) A.S.pos = [];
+    const i = A.S.pos.findIndex((x) => x.id === o.id);
+    if (i >= 0) A.S.pos[i] = o; else A.S.pos.push(o);
+    A.store.enqueue({ kind: 'po', id: o.id });
+    A.refresh();
+  };
+  A.deletePO = function (id) {
+    A.S.pos = (A.S.pos || []).filter((x) => x.id !== id);
+    A.S.vouchers.forEach((v) => { if (v.poId === id) { delete v.poId; A.store.enqueue({ kind: 'voucher', id: v.id }); } });
+    A.store.enqueue({ kind: 'po', id });
+    A.refresh();
+  };
   A.saveMeta = () => { A.store.enqueue({ kind: 'meta' }); };
 
   // ---------- party form ----------
@@ -110,12 +123,14 @@
 
   // ---------- invoice form (sale / purchase) ----------
   A.forms.invoice = function (type, id, preset) {
-    const S = A.S, isSale = type === 'sale';
-    const old = id ? S.vouchers.find((x) => x.id === id) : null;
+    const S = A.S, isSale = type === 'sale', isPO = type === 'po';
+    const old = id ? (isPO ? S.pos : S.vouchers).find((x) => x.id === id) : null;
     const date0 = old ? old.date : A.defaultDate();
-    const f = old ? JSON.parse(JSON.stringify(old)) : { type, date: date0, no: E.nextNo(S, type, date0), partyId: (preset && preset.partyId) || '', refNo: '', dueDate: '', narration: '', itc: true, lines: [{ desc: '', hsn: '', qty: '', unit: 'Nos', rate: '', disc: 0, gst: S.tax.defaultGst }] };
+    const f = old ? JSON.parse(JSON.stringify(old)) : { type, date: date0, no: isPO ? E.nextPoNo(S, date0) : E.nextNo(S, type, date0), partyId: (preset && preset.partyId) || '', refNo: '', dueDate: '', narration: '', itc: true, expected: '', terms: '', shipTo: '', poId: (preset && preset.poId) || undefined, lines: (preset && preset.lines) || [{ desc: '', hsn: '', qty: '', unit: 'Nos', rate: '', disc: 0, gst: S.tax.defaultGst }] };
     const SC = !old && preset && preset.scan;
     if (SC) { if (SC.date) f.date = SC.date; f.refNo = SC.refNo || ''; f.lines = SC.lines; f.no = E.nextNo(S, type, f.date); f.narration = 'Scanned bill'; }
+    if (!old && preset && preset.narration) f.narration = preset.narration;
+    if (!old && preset && preset.taxMode) f.taxMode = preset.taxMode;
     f.taxMode = f.taxMode === 'incl' ? 'incl' : 'excl';
     f.dueManual = !!old; f.interManual = old ? true : false;
     const parties = () => S.parties.filter((p) => p.type === (isSale ? 'Customer' : 'Supplier') || p.type === 'Both' || p.id === f.partyId).sort((a, b) => a.name.localeCompare(b.name));
@@ -136,16 +151,16 @@
       + '<div class="grid g4">'
       + field(isSale ? 'Customer' : 'Supplier', '<div class="inl"><select name="partyId" id="ifParty"><option value="">Select…</option>' + opts(parties().map((p) => [p.id, p.name]), f.partyId) + '</select><button type="button" class="btn sm" data-act="ifNewParty">＋ New</button></div>', 'w2')
       + field('Date', '<input type="date" name="date" value="' + f.date + '">')
-      + field(isSale ? 'Invoice number' : 'Our reference', '<input name="no" value="' + esc(f.no) + '">')
-      + field(isSale ? 'Customer PO / reference' : 'Supplier’s invoice number', '<input name="refNo" value="' + esc(f.refNo || '') + '">')
-      + field('Due date', '<input type="date" name="dueDate" value="' + (f.dueDate || '') + '">')
+      + field(isPO ? 'PO number' : isSale ? 'Invoice number' : 'Our reference', '<input name="no" value="' + esc(f.no) + '">')
+      + field(isPO ? 'Quotation / reference' : isSale ? 'Customer PO / reference' : 'Supplier’s invoice number', '<input name="refNo" value="' + esc(f.refNo || '') + '">')
+      + (isPO ? field('Expected delivery', '<input type="date" name="expected" value="' + (f.expected || '') + '">') : field('Due date', '<input type="date" name="dueDate" value="' + (f.dueDate || '') + '">'))
       + '</div><div class="pos" id="ifPos"></div>'
       + (isSale ? '<div class="note imp" id="impBox" hidden><b>Import items from a purchase bill</b><div class="inl"><input id="impNo" list="impList" placeholder="Type or pick purchase bill number" autocomplete="off"><button type="button" class="btn pri sm" data-act="impGo">Import all items</button></div><small id="impMsg" class="muted"></small><datalist id="impList">' + impCands.map((c) => '<option value="' + esc(c.value) + '" label="' + esc(c.label) + '">').join('') + '</datalist></div>' : '')
       + '<div class="scroll"><table class="lines"><thead><tr><th>#</th><th>Description</th><th>HSN / SAC</th><th class="n">Qty</th><th>Unit</th><th class="n" id="thRate">Rate ₹</th><th class="n">Disc %</th><th>GST</th><th class="n" id="thAmt">Amount ₹</th><th></th></tr></thead><tbody id="lineBody">' + f.lines.map(lineRow).join('') + '</tbody></table></div>'
       + '<datalist id="descList">' + (S.items || []).slice().sort((a, b) => a.name.localeCompare(b.name)).map((it) => { const m = stockMap.get(E.itemKey(it.name)); return '<option value="' + esc(it.name) + '" label="' + esc([it.hsn && 'HSN ' + it.hsn, 'Stock ' + (m ? m.onHand : 0) + ' ' + (it.unit || '')].filter(Boolean).join(' · ')) + '">'; }).join('') + '</datalist>'
       + '<div class="row between"><div class="row"><button type="button" class="btn sm" data-act="lnAdd">＋ Add item</button>' + (isSale ? '<button type="button" class="btn sm" data-act="impOpen">⇩ Import from purchase bill</button>' : '') + '</div><div class="totbox" id="ifTot"></div></div>'
-      + '<div class="grid g3">' + field('Narration / notes', '<textarea name="narration" rows="2">' + esc(f.narration || '') + '</textarea>', 'w2') + (isSale ? '' : '<label class="chk"><input type="checkbox" name="itc"' + (f.itc !== false ? ' checked' : '') + '><span>Claim input tax credit on this bill<small>Untick if credit is blocked; GST then becomes part of the purchase cost.</small></span></label>') + '</div></form>';
-    const ov = A.openModal({ title: (old ? 'Edit ' : 'New ') + (isSale ? 'sale invoice' : 'purchase bill'), size: 'xl', body, foot: '<button type="button" class="btn" data-act="mClose">Cancel</button><button type="button" class="btn pri" id="invSave">Save ' + (isSale ? 'invoice' : 'bill') + '</button>' });
+      + '<div class="grid g3">' + field(isPO ? 'Notes to supplier' : 'Narration / notes', '<textarea name="narration" rows="2">' + esc(f.narration || '') + '</textarea>', 'w2') + (isPO ? field('Delivery address', '<textarea name="shipTo" rows="2" placeholder="Blank = our company address">' + esc(f.shipTo || '') + '</textarea>') + field('Payment & delivery terms', '<textarea name="terms" rows="2" placeholder="e.g. Payment within 30 days of delivery">' + esc(f.terms || '') + '</textarea>', 'w2') : isSale ? '' : '<label class="chk"><input type="checkbox" name="itc"' + (f.itc !== false ? ' checked' : '') + '><span>Claim input tax credit on this bill<small>Untick if credit is blocked; GST then becomes part of the purchase cost.</small></span></label>') + '</div></form>';
+    const ov = A.openModal({ title: (old ? 'Edit ' : 'New ') + (isPO ? 'purchase order' : isSale ? 'sale invoice' : 'purchase bill'), size: 'xl', body, foot: '<button type="button" class="btn" data-act="mClose">Cancel</button><button type="button" class="btn pri" id="invSave">Save ' + (isPO ? 'purchase order' : isSale ? 'invoice' : 'bill') + '</button>' });
     const form = ov.querySelector('#invForm'), tb = ov.querySelector('#lineBody');
     const g = (n) => form.elements[n];
     const party = () => S.parties.find((p) => p.id === g('partyId').value);
@@ -172,10 +187,10 @@
       ov.querySelector('#ifTot').innerHTML = '<table><tbody><tr><td>Taxable value</td><td class="n">' + fmt(c.taxable) + '</td></tr>' + (inter() ? '<tr><td>IGST</td><td class="n">' + fmt(c.igst) + '</td></tr>' : '<tr><td>CGST</td><td class="n">' + fmt(c.cgst) + '</td></tr><tr><td>SGST</td><td class="n">' + fmt(c.sgst) + '</td></tr>') + '<tr><td>Round off</td><td class="n">' + fmt(c.roundOff) + '</td></tr><tr class="grand"><td>Total</td><td class="n">₹ ' + fmt(c.total) + '</td></tr></tbody></table><div class="words">' + esc(E.numToWords(c.total)) + '</div>';
       return c;
     };
-    const autoDue = () => { if (f.dueManual) return; const p = party(); g('dueDate').value = E.addDays(g('date').value || date0, p ? num(p.creditDays) : 0); };
+    const autoDue = () => { if (isPO || f.dueManual) return; const p = party(); g('dueDate').value = E.addDays(g('date').value || date0, p ? num(p.creditDays) : 0); };
     if (!old) autoDue();
     recalc();
-    g('dueDate').addEventListener('change', () => { f.dueManual = true; });
+    if (!isPO) g('dueDate').addEventListener('change', () => { f.dueManual = true; });
     g('date').addEventListener('change', autoDue);
     g('partyId').addEventListener('change', () => { f.interManual = false; autoDue(); recalc(); });
     form.addEventListener('input', (e) => {
@@ -227,7 +242,18 @@
     });
     ov.querySelector('#invSave').addEventListener('click', () => {
       const lines = readLines().filter((l) => l.desc || num(l.qty) || num(l.rate));
+      if (isPO) {
+        const eb0 = ov.querySelector('#ifErr');
+        const o = E.buildPO(S, Object.assign({}, old || {}, { id: old ? old.id : 'o' + E.uid(), ts: old ? old.ts : Date.now(), state: old ? old.state : 'open', date: g('date').value, no: g('no').value.trim(), partyId: g('partyId').value, refNo: g('refNo').value.trim(), expected: g('expected').value, narration: g('narration').value.trim(), shipTo: g('shipTo').value.trim(), terms: g('terms').value.trim(), lines, interstate: inter(), taxMode: f.taxMode }));
+        const err0 = E.validatePO(S, o);
+        lines.forEach((l, i) => { if (!l.desc) err0.push('Item ' + (i + 1) + ' needs a description.'); });
+        if (err0.length) { eb0.hidden = false; eb0.innerHTML = err0.map(esc).join('<br>'); eb0.scrollIntoView({ block: 'nearest' }); return; }
+        A.upsertPO(o); A.closeModal(); A.toast('Purchase order ' + o.no + ' saved');
+        if (!old) A.forms.viewPO(o.id);
+        return;
+      }
       const base = Object.assign({}, old || {}, { id: old ? old.id : 'v' + E.uid(), ts: old ? old.ts : Date.now(), type, date: g('date').value, no: g('no').value.trim(), partyId: g('partyId').value, refNo: g('refNo').value.trim(), dueDate: g('dueDate').value, narration: g('narration').value.trim(), itc: isSale ? undefined : g('itc').checked, lines, interstate: inter(), taxMode: f.taxMode });
+      if (!old && f.poId) base.poId = f.poId;
       const v = E.buildInvoice(S, base);
       const err = E.validateVoucher(S, v);
       if (!isSale && v.partyId && v.refNo && S.vouchers.some((x) => x.type === 'purchase' && x.id !== v.id && x.partyId === v.partyId && x.refNo === v.refNo)) err.push('This supplier invoice number is already recorded for this supplier.');
@@ -433,6 +459,11 @@
     if (type === 'expense') return A.forms.expense();
     return A.forms.contra();
   };
+  A.newPO = async function () {
+    if (await demoStop()) return;
+    if (!A.S.parties.some((p) => p.type !== 'Customer')) A.toast('Add a supplier first, or use ＋ New inside the form.');
+    A.forms.invoice('po');
+  };
   A.editVoucher = function (id) {
     const v = A.S.vouchers.find((x) => x.id === id); if (!v) return;
     if (v.type === 'sale' || v.type === 'purchase') A.forms.invoice(v.type, id);
@@ -476,8 +507,12 @@
     const lines = [a.address, [a.city, a.state, a.pin].filter(Boolean).join(', '), a.stateCode && 'State code: ' + a.stateCode, a.phone && 'Phone: ' + a.phone, isCompany && c.email];
     return '<b>' + esc(name) + '</b><br>' + lines.filter(Boolean).map(esc).join('<br>') + (gst ? '<br>GSTIN: <b>' + esc(gst) + '</b>' : '<br><small>GSTIN: Unregistered</small>') + (pan ? '<br>PAN: ' + esc(pan) : '');
   }
+  const docById = (id) => A.S.vouchers.find((x) => x.id === id) || (A.S.pos || []).find((x) => x.id === id) || null;
+  const docLabel = (v) => (v.type === 'po' ? 'Purchase order ' : v.type === 'sale' ? 'Invoice ' : 'Bill ');
+  const docFile = (v) => (v.type === 'po' ? 'PO_' : v.type === 'sale' ? 'Invoice_' : 'Bill_');
   function invoiceHTML(v) {
     const S = A.S, c = S.company, t = S.tax, p = S.parties.find((x) => x.id === v.partyId) || { name: '(deleted party)' };
+    const po = v.type === 'po';
     const sale = v.type === 'sale', inter = !!v.interstate, incl = v.taxMode === 'incl';
     const hasDisc = v.lines.some((l) => num(l.disc));
     const pos = sale ? p : c, posTxt = [pos.state, pos.stateCode && '(' + pos.stateCode + ')'].filter(Boolean).join(' ') || '—';
@@ -493,18 +528,20 @@
     const contact = [c.phone && 'Phone: ' + c.phone, c.email, c.website].filter(Boolean).join('  ·  ');
     const ids = [t.gstin && 'GSTIN: <b>' + esc(t.gstin) + '</b>', t.pan && 'PAN: <b>' + esc(t.pan) + '</b>'].filter(Boolean).join('  ·  ');
     const head = '<div class="bar"></div><div class="ihead"><div class="co"><h2>' + esc(c.legalName || c.name) + '</h2>' + (addr ? '<p>' + esc(addr) + '</p>' : '') + (contact ? '<p>' + esc(contact) + '</p>' : '') + (ids ? '<p>' + ids + '</p>' : '') + '</div>'
-      + '<div class="ttl"><b>' + (sale ? 'TAX INVOICE' : 'PURCHASE BILL') + '</b><small>' + (sale ? 'Original for recipient' : 'Supplier bill record') + '</small></div></div>';
+      + '<div class="ttl"><b>' + (po ? 'PURCHASE ORDER' : sale ? 'TAX INVOICE' : 'PURCHASE BILL') + '</b><small>' + (po ? 'Order to supplier' : sale ? 'Original for recipient' : 'Supplier bill record') + '</small></div></div>';
     const cell = (k, val) => '<div><small>' + k + '</small><b>' + val + '</b></div>';
-    const strip = '<div class="strip">' + (sale ? cell('Invoice no', esc(v.no)) : cell('Supplier invoice', esc(v.refNo || '—'))) + cell('Date', fdate(v.date)) + cell('Due date', v.dueDate ? fdate(v.dueDate) : '—') + (sale ? cell('Place of supply', esc(posTxt)) : cell('Our ref', esc(v.no))) + '</div>';
+    const strip = po ? '<div class="strip">' + cell('PO no', esc(v.no)) + cell('Date', fdate(v.date)) + cell('Expected delivery', v.expected ? fdate(v.expected) : '—') + cell('Supplier ref', esc(v.refNo || '—')) + '</div>' : '<div class="strip">' + (sale ? cell('Invoice no', esc(v.no)) : cell('Supplier invoice', esc(v.refNo || '—'))) + cell('Date', fdate(v.date)) + cell('Due date', v.dueDate ? fdate(v.dueDate) : '—') + (sale ? cell('Place of supply', esc(posTxt)) : cell('Our ref', esc(v.no))) + '</div>';
     const supply = 'Supply type: <b>' + (inter ? 'Inter-state (IGST)' : 'Intra-state (CGST + SGST)') + '</b><br>' + (sale ? '' : 'Place of supply: <b>' + esc(posTxt) + '</b><br>') + 'Reverse charge: <b>No</b>' + (sale && v.refNo ? '<br>Customer PO / ref: <b>' + esc(v.refNo) + '</b>' : '') + (v.narration ? '<br>' + esc(v.narration) : '');
-    const parties = '<div class="parties"><div class="box"><h4>' + (sale ? 'Bill to' : 'Supplier') + '</h4><div>' + partyBlock(p, c, t, false) + '</div></div><div class="box"><h4>' + (sale ? 'Supply details' : 'Billed to (us)') + '</h4><div>' + (sale ? supply : partyBlock(p, c, t, true) + '<br>' + supply.replace(/<br>Reverse charge[\s\S]*$/, '')) + '</div></div></div>';
+    const poBox = '<div class="box"><h4>Order placed by / Deliver to</h4><div>' + (v.shipTo ? '<b>Deliver to:</b><br>' + esc(v.shipTo).replace(/\n/g, '<br>') + '<br><br>' : '') + partyBlock(p, c, t, true) + '</div></div>';
+    const parties = po ? '<div class="parties"><div class="box"><h4>Supplier</h4><div>' + partyBlock(p, c, t, false) + '</div></div>' + poBox + '</div>' : '<div class="parties"><div class="box"><h4>' + (sale ? 'Bill to' : 'Supplier') + '</h4><div>' + partyBlock(p, c, t, false) + '</div></div><div class="box"><h4>' + (sale ? 'Supply details' : 'Billed to (us)') + '</h4><div>' + (sale ? supply : partyBlock(p, c, t, true) + '<br>' + supply.replace(/<br>Reverse charge[\s\S]*$/, '')) + '</div></div></div>';
     const items = '<div class="tw"><table class="items"><thead><tr><th>#</th><th>Description</th><th>HSN/SAC</th><th class="n">Qty</th><th class="n">Rate' + (incl ? ' (incl. GST)' : '') + '</th>' + (hasDisc ? '<th class="n">Disc</th>' : '') + '<th class="n">Taxable</th>' + (inter ? '<th class="n">IGST</th>' : '<th class="n">CGST</th><th class="n">SGST</th>') + '<th class="n">Total</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
     const tot = '<table class="tot"><tbody><tr><td>Taxable value</td><td class="n">' + fmt(v.taxable) + '</td></tr>' + (inter ? '<tr><td>IGST</td><td class="n">' + fmt(v.igst) + '</td></tr>' : '<tr><td>CGST</td><td class="n">' + fmt(v.cgst) + '</td></tr><tr><td>SGST</td><td class="n">' + fmt(v.sgst) + '</td></tr>') + (v.roundOff ? '<tr><td>Round off</td><td class="n">' + fmt(v.roundOff) + '</td></tr>' : '') + '<tr class="g"><td>Grand total</td><td class="n">₹ ' + fmt(v.total) + '</td></tr></tbody></table>';
     const sum = '<div class="sum"><div><div class="wd"><small>Amount in words</small><b>' + esc(E.numToWords(v.total)) + '</b></div><table class="hsn"><thead><tr><th>HSN/SAC</th><th class="n">Taxable</th><th class="n">Rate</th>' + (inter ? '<th class="n">IGST</th>' : '<th class="n">CGST</th><th class="n">SGST</th>') + '<th class="n">Total tax</th></tr></thead><tbody>' + hrows + '</tbody></table></div><div>' + tot + '</div></div>';
     const bank = sale && (c.bankName || c.bankAcc || c.upi) ? '<h4>Bank details</h4><p>' + [c.bankName, c.branch, c.bankAcc && 'A/c no: ' + c.bankAcc, c.ifsc && 'IFSC: ' + c.ifsc, c.upi && 'UPI: ' + c.upi].filter(Boolean).map(esc).join('<br>') + '</p>' : '';
     const terms = sale && c.terms ? '<h4>Terms &amp; conditions</h4><p>' + esc(c.terms).replace(/\n/g, '<br>') + '</p>' : '';
-    const foot = sale ? '<div class="foot"><div>' + bank + terms + '</div><div class="sign"><span>For <b>' + esc(c.legalName || c.name) + '</b></span><span class="ln">' + esc(c.signatory || 'Authorised signatory') + '</span></div></div><div class="decl">We declare that this invoice shows the actual price of the goods / services described and that all particulars are true and correct.</div>' : '';
-    return '<div class="inv">' + head + strip + parties + items + sum + foot + '<div class="cg">This is a computer generated invoice</div></div>';
+    const poTerms = po ? '<h4>Terms &amp; conditions</h4><p>' + esc(v.terms || 'Please quote the PO number on your invoice and delivery challan.').replace(/\n/g, '<br>') + (v.narration ? '</p><h4>Notes</h4><p>' + esc(v.narration).replace(/\n/g, '<br>') : '') + '</p>' : '';
+    const foot = po ? '<div class="foot"><div>' + poTerms + '</div><div class="sign"><span>For <b>' + esc(c.legalName || c.name) + '</b></span><span class="ln">' + esc(c.signatory || 'Authorised signatory') + '</span></div></div><div class="decl">Please deliver the goods as per the quantities and rates above. Rates are subject to the GST shown; this order is not a tax invoice.</div>' : sale ? '<div class="foot"><div>' + bank + terms + '</div><div class="sign"><span>For <b>' + esc(c.legalName || c.name) + '</b></span><span class="ln">' + esc(c.signatory || 'Authorised signatory') + '</span></div></div><div class="decl">We declare that this invoice shows the actual price of the goods / services described and that all particulars are true and correct.</div>' : '';
+    return '<div class="inv">' + head + strip + parties + items + sum + foot + '<div class="cg">This is a computer generated ' + (po ? 'purchase order' : 'invoice') + '</div></div>';
   }
   A.forms.view = function (id) {
     const v = A.S.vouchers.find((x) => x.id === id); if (!v) return;
@@ -521,18 +558,37 @@
     const dl = v.type === 'sale' || v.type === 'purchase' ? '<button type="button" class="btn" data-act="printInv" data-id="' + id + '">🖨 Print</button><button type="button" class="btn" data-act="pdfInv" data-id="' + id + '">⇩ Download PDF</button>' : '';
     A.openModal({ title: E.TYPE_LABEL[v.type] + ' · ' + v.no, size: v.type === 'sale' || v.type === 'purchase' ? 'xl' : 'md', body: main + entries, foot: '<button type="button" class="btn left" data-act="vEdit2" data-id="' + id + '">Edit</button>' + dl + '<button type="button" class="btn pri" data-act="mClose">Close</button>' });
   };
+  A.forms.viewPO = function (id) {
+    const o = (A.S.pos || []).find((x) => x.id === id); if (!o) return;
+    const pr = E.poProgress(A.S, o);
+    const prog = '<details class="entries" open><summary>Delivery status · ' + pr.status + ' (' + pr.pct + '% received)</summary><table class="tbl compact"><thead><tr><th>Item</th><th class="n">Ordered</th><th class="n">Received</th><th class="n">Pending</th></tr></thead><tbody>'
+      + pr.lines.map((l) => '<tr><td>' + esc(l.desc) + '</td><td class="n">' + l.ordered + '</td><td class="n">' + l.received + '</td><td class="n ' + (l.pending > 0 ? 'b' : '') + '">' + l.pending + '</td></tr>').join('') + '</tbody></table>'
+      + (pr.bills.length ? '<p class="muted" style="margin:8px 0 0">Purchase bills against this order: ' + pr.bills.map((b) => '<button type="button" class="lnk" data-act="vView" data-id="' + b.id + '">' + esc(b.no) + (b.refNo ? ' (' + esc(b.refNo) + ')' : '') + '</button>').join(', ') + '</p>' : '<p class="muted" style="margin:8px 0 0">No purchase bill has been raised against this order yet.</p>') + '</details>';
+    const st = o.state === 'cancelled' || o.state === 'closed' ? '<button type="button" class="btn" data-act="poState" data-s="open" data-id="' + id + '">Reopen</button>'
+      : '<button type="button" class="btn" data-act="poState" data-s="closed" data-id="' + id + '" title="Stop waiting for the remaining items">Close order</button><button type="button" class="btn" data-act="poState" data-s="cancelled" data-id="' + id + '">Cancel order</button>';
+    A.openModal({ title: 'Purchase order · ' + o.no, size: 'xl', body: invoiceHTML(o) + prog,
+      foot: '<button type="button" class="btn left" data-act="poEdit2" data-id="' + id + '">Edit</button>' + st + '<button type="button" class="btn" data-act="printInv" data-id="' + id + '">🖨 Print</button><button type="button" class="btn" data-act="pdfInv" data-id="' + id + '">⇩ Download PDF</button>' + (pr.live ? '<button type="button" class="btn pri" data-act="poRecv2" data-id="' + id + '">Receive goods → purchase bill</button>' : '<button type="button" class="btn pri" data-act="mClose">Close</button>') });
+  };
+  /** Opens a purchase bill pre-filled with whatever is still pending on the order. */
+  A.receivePO = function (id) {
+    const o = (A.S.pos || []).find((x) => x.id === id); if (!o) return;
+    const pr = E.poProgress(A.S, o);
+    const lines = o.lines.map((l, i) => ({ l, pend: pr.lines[i].pending })).filter((x) => x.pend > 0).map((x) => ({ desc: x.l.desc, hsn: x.l.hsn || '', qty: x.pend, unit: x.l.unit || 'Nos', rate: x.l.rate, disc: x.l.disc || 0, gst: x.l.gst }));
+    if (!lines.length) { A.toast('Is order ka saara maal aa chuka hai.'); return; }
+    A.newVoucher('purchase', { partyId: o.partyId, lines, poId: o.id, narration: 'Against ' + o.no, taxMode: o.taxMode });
+  };
   A.invoiceFile = function (id) {
-    const v = A.S.vouchers.find((x) => x.id === id); if (!v) return;
-    const html = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + esc((v.type === 'sale' ? 'Invoice ' : 'Bill ') + v.no) + '</title><style>' + INV_CSS + '@media print{body{padding:0}}</style></head><body>' + invoiceHTML(v) + '</body></html>';
-    A.deliver((v.type === 'sale' ? 'Invoice_' : 'Bill_') + v.no.replace(/[^A-Za-z0-9-]+/g, '-') + '.html', html);
+    const v = docById(id); if (!v) return;
+    const html = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + esc(docLabel(v) + v.no) + '</title><style>' + INV_CSS + '@media print{body{padding:0}}</style></head><body>' + invoiceHTML(v) + '</body></html>';
+    A.deliver(docFile(v) + v.no.replace(/[^A-Za-z0-9-]+/g, '-') + '.html', html);
   };
 
 
   A.printInvoice = function (id) {
-    const v = A.S.vouchers.find((x) => x.id === id); if (!v) return;
+    const v = docById(id); if (!v) return;
     const fr = document.createElement('iframe'); fr.setAttribute('aria-hidden', 'true'); fr.style.cssText = 'position:fixed;left:-10000px;top:0;width:718px;height:1100px;border:0';
     document.body.appendChild(fr);
-    const d = fr.contentWindow.document; d.open(); d.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + esc((v.type === 'sale' ? 'Invoice ' : 'Bill ') + v.no) + '</title><style>' + INV_CSS + '@page{size:A4;margin:10mm}body{padding:0}@media print{body{padding:0}}</style></head><body>' + invoiceHTML(v) + '</body></html>'); d.close();
+    const d = fr.contentWindow.document; d.open(); d.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + esc(docLabel(v) + v.no) + '</title><style>' + INV_CSS + '@page{size:A4;margin:10mm}body{padding:0}@media print{body{padding:0}}</style></head><body>' + invoiceHTML(v) + '</body></html>'); d.close();
     setTimeout(() => {
       try {
         // shrink the invoice until it fits one A4 page (277 mm usable height)
@@ -544,9 +600,9 @@
     }, 300);
   };
   A.invoicePDF = async function (id) {
-    const v = A.S.vouchers.find((x) => x.id === id); if (!v) return;
+    const v = docById(id); if (!v) return;
     try { await A.loadScript('lib/jspdf.umd.min.js'); await A.loadScript('lib/jspdf.plugin.autotable.min.js'); } catch (e) { A.toast('The PDF tool could not load. Use Print and choose Save as PDF.', 'bad'); return; }
-    const S = A.S, c = S.company, t = S.tax, p = S.parties.find((x) => x.id === v.partyId) || { name: '(deleted party)' }, sale = v.type === 'sale', inter = !!v.interstate, incl = v.taxMode === 'incl';
+    const S = A.S, c = S.company, t = S.tax, p = S.parties.find((x) => x.id === v.partyId) || { name: '(deleted party)' }, sale = v.type === 'sale', po = v.type === 'po', inter = !!v.interstate, incl = v.taxMode === 'incl';
     const ACC = [15, 76, 92], SOFT = [227, 237, 239], LINE = [201, 211, 214], hasDisc = v.lines.some((l) => num(l.disc));
     const R = (n) => 'Rs. ' + fmt(n), half = (g) => num(g) / 2;
     const pos = sale ? p : c, posTxt = [pos.state, pos.stateCode && '(' + pos.stateCode + ')'].filter(Boolean).join(' ') || '-';
@@ -567,11 +623,11 @@
       const info = [[c.address, [c.city, c.state, c.pin].filter(Boolean).join(', ')].filter(Boolean).join(', '), [c.phone && 'Phone: ' + c.phone, c.email, c.website].filter(Boolean).join('   |   '), [t.gstin && 'GSTIN: ' + t.gstin, t.pan && 'PAN: ' + t.pan].filter(Boolean).join('   |   ')].filter(Boolean);
       let iy = y + f(7); info.forEach((l) => doc.splitTextToSize(l, 120).forEach((x) => { txt(x, M, iy); iy += f(4); }));
       doc.setFillColor(...ACC); doc.roundedRect(W - M - 54, y - f(3), 54, f(14), 1.2, 1.2, 'F');
-      doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(f(13)); txt(sale ? 'TAX INVOICE' : 'PURCHASE BILL', W - M - 27, y + f(3.6), { align: 'center' });
-      doc.setFont('helvetica', 'normal'); doc.setFontSize(f(6.5)); txt(sale ? 'ORIGINAL FOR RECIPIENT' : 'SUPPLIER BILL RECORD', W - M - 27, y + f(8), { align: 'center' }); doc.setTextColor(0);
+      doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(f(13)); txt(po ? 'PURCHASE ORDER' : sale ? 'TAX INVOICE' : 'PURCHASE BILL', W - M - 27, y + f(3.6), { align: 'center' });
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(f(6.5)); txt(po ? 'ORDER TO SUPPLIER' : sale ? 'ORIGINAL FOR RECIPIENT' : 'SUPPLIER BILL RECORD', W - M - 27, y + f(8), { align: 'center' }); doc.setTextColor(0);
       y = Math.max(iy, y + f(14)) + f(2);
       // info strip
-      const cells = sale ? [['INVOICE NO', v.no], ['DATE', fdate(v.date)], ['DUE DATE', v.dueDate ? fdate(v.dueDate) : '-'], ['PLACE OF SUPPLY', posTxt]] : [['SUPPLIER INVOICE', v.refNo || '-'], ['DATE', fdate(v.date)], ['DUE DATE', v.dueDate ? fdate(v.dueDate) : '-'], ['OUR REF', v.no]];
+      const cells = po ? [['PO NO', v.no], ['DATE', fdate(v.date)], ['EXPECTED DELIVERY', v.expected ? fdate(v.expected) : '-'], ['SUPPLIER REF', v.refNo || '-']] : sale ? [['INVOICE NO', v.no], ['DATE', fdate(v.date)], ['DUE DATE', v.dueDate ? fdate(v.dueDate) : '-'], ['PLACE OF SUPPLY', posTxt]] : [['SUPPLIER INVOICE', v.refNo || '-'], ['DATE', fdate(v.date)], ['DUE DATE', v.dueDate ? fdate(v.dueDate) : '-'], ['OUR REF', v.no]];
       const cw = (W - 2 * M) / 4, sh = f(11); doc.setFillColor(241, 246, 247); doc.setDrawColor(...LINE); doc.setLineWidth(0.2); doc.rect(M, y, W - 2 * M, sh, 'FD');
       cells.forEach((q, i) => { const x = M + i * cw; if (i) doc.line(x, y, x, y + sh); doc.setFont('helvetica', 'normal'); doc.setFontSize(f(6.5)); doc.setTextColor(100); txt(q[0], x + 2.5, y + f(4)); doc.setFont('helvetica', 'bold'); doc.setFontSize(f(9)); doc.setTextColor(0); txt(doc.splitTextToSize(String(q[1]), cw - 5)[0], x + 2.5, y + f(8.6)); });
       y += sh + f(4);
@@ -579,7 +635,8 @@
       const bw = (W - 2 * M - 4) / 2, lh = f(4.2);
       const supply = ['Supply type: ' + (inter ? 'Inter-state (IGST)' : 'Intra-state (CGST + SGST)')].concat(sale ? ['Reverse charge: No'] : ['Place of supply: ' + posTxt]).concat(sale && v.refNo ? ['Customer PO / ref: ' + v.refNo] : []).concat(v.narration ? [v.narration] : []).map((s) => ({ s }));
       const mk = (x, head, lines) => { doc.setFontSize(f(9)); const w = []; lines.forEach((l) => doc.splitTextToSize(String(l.s), bw - 6).forEach((s) => w.push({ s, b: l.b }))); return { x, head, w, h: f(8) + w.length * lh + f(2) }; };
-      const L = mk(M, sale ? 'Bill to' : 'Supplier', who(false)), Rb = mk(M + bw + 4, sale ? 'Supply details' : 'Billed to (us)', sale ? supply : who(true).concat(supply.slice(0, 1)));
+      const ship = po && v.shipTo ? [{ s: 'Deliver to:', b: 1 }].concat(String(v.shipTo).split('\n').map((s) => ({ s })), [{ s: ' ' }]) : [];
+      const L = mk(M, sale ? 'Bill to' : 'Supplier', who(false)), Rb = mk(M + bw + 4, po ? 'Order placed by / Deliver to' : sale ? 'Supply details' : 'Billed to (us)', po ? ship.concat(who(true)) : sale ? supply : who(true).concat(supply.slice(0, 1)));
       const bh = Math.max(L.h, Rb.h); need(bh);
       [L, Rb].forEach((bx) => { doc.setDrawColor(...LINE); doc.rect(bx.x, y, bw, bh); doc.setFillColor(...SOFT); doc.rect(bx.x, y, bw, f(5.6), 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(f(7)); doc.setTextColor(...ACC); txt(bx.head.toUpperCase(), bx.x + 3, y + f(3.9)); doc.setTextColor(0); doc.setFontSize(f(9));
         bx.w.forEach((l, i) => { doc.setFont('helvetica', l.b ? 'bold' : 'normal'); txt(l.s, bx.x + 3, y + f(10.4) + i * lh); }); });
@@ -615,17 +672,18 @@
       doc.autoTable({ startY: y0, margin: { left: 118, right: M }, theme: 'plain', styles: { fontSize: f(9), cellPadding: { top: f(1.6), bottom: f(1.6), left: 2, right: 2 }, textColor: 0, lineColor: [225, 232, 234], lineWidth: { bottom: 0.2 } }, body: tot, columnStyles: { 1: { halign: 'right' } },
         didParseCell: (d) => { if (d.row.index === tot.length - 1) { d.cell.styles.fillColor = ACC; d.cell.styles.textColor = 255; d.cell.styles.fontStyle = 'bold'; d.cell.styles.fontSize = f(11); } } });
       y = Math.max(yl, doc.lastAutoTable.finalY) + f(6);
-      if (sale) {
-        const bank = (c.bankName || c.bankAcc || c.upi) ? [{ h: 'BANK DETAILS' }].concat([c.bankName, c.branch, c.bankAcc && 'A/c no: ' + c.bankAcc, c.ifsc && 'IFSC: ' + c.ifsc, c.upi && 'UPI: ' + c.upi].filter(Boolean).map((s) => ({ s }))) : [];
-        doc.setFontSize(f(8.5)); const terms = c.terms ? [{ h: 'TERMS & CONDITIONS' }].concat(doc.splitTextToSize(String(c.terms), 108).map((s) => ({ s }))) : [];
+      if (sale || po) {
+        const bank = po ? [] : (c.bankName || c.bankAcc || c.upi) ? [{ h: 'BANK DETAILS' }].concat([c.bankName, c.branch, c.bankAcc && 'A/c no: ' + c.bankAcc, c.ifsc && 'IFSC: ' + c.ifsc, c.upi && 'UPI: ' + c.upi].filter(Boolean).map((s) => ({ s }))) : [];
+        doc.setFontSize(f(8.5)); const termsSrc = po ? (v.terms || 'Please quote the PO number on your invoice and delivery challan.') + (v.narration ? '\nNotes: ' + v.narration : '') : c.terms;
+        const terms = termsSrc ? [{ h: 'TERMS & CONDITIONS' }].concat(String(termsSrc).split('\n').reduce((a, ln) => a.concat(doc.splitTextToSize(ln, 108)), []).map((s) => ({ s }))) : [];
         const left = bank.concat(bank.length && terms.length ? [{ s: '' }] : [], terms), fh = Math.max(left.length * lh, f(32)); need(fh + f(10));
         left.forEach((l, i) => { if (l.h) { doc.setFont('helvetica', 'bold'); doc.setFontSize(f(7)); doc.setTextColor(...ACC); txt(l.h, M, y + i * lh); doc.setTextColor(0); } else { doc.setFont('helvetica', 'normal'); doc.setFontSize(f(8.5)); txt(l.s, M, y + i * lh); } });
         doc.setDrawColor(...LINE); doc.rect(W - M - 66, y - 3, 66, f(32)); doc.setFont('helvetica', 'normal'); doc.setFontSize(f(9)); doc.setTextColor(0);
         txt('For ' + (c.legalName || c.name), W - M - 3, y + f(2), { align: 'right' }); doc.setDrawColor(90); doc.line(W - M - 60, y + f(22), W - M - 3, y + f(22)); doc.setFontSize(f(8.5)); txt(c.signatory || 'Authorised signatory', W - M - 3, y + f(26), { align: 'right' });
-        y += fh + 3; need(8); doc.setFontSize(f(7.5)); doc.setTextColor(90); doc.splitTextToSize('We declare that this invoice shows the actual price of the goods / services described and that all particulars are true and correct.', W - 2 * M).forEach((l) => { txt(l, M, y); y += f(3.6); }); doc.setTextColor(0);
+        y += fh + 3; need(8); doc.setFontSize(f(7.5)); doc.setTextColor(90); doc.splitTextToSize(po ? 'Please deliver the goods as per the quantities and rates above. Rates are subject to the GST shown; this order is not a tax invoice.' : 'We declare that this invoice shows the actual price of the goods / services described and that all particulars are true and correct.', W - 2 * M).forEach((l) => { txt(l, M, y); y += f(3.6); }); doc.setTextColor(0);
       }
       const pages = doc.getNumberOfPages();
-      for (let i = 1; i <= pages; i++) { doc.setPage(i); doc.setFontSize(7.5); doc.setTextColor(130); doc.setFont('helvetica', 'normal'); txt('This is a computer generated invoice' + (pages > 1 ? '  |  Page ' + i + ' of ' + pages : ''), W / 2, 291, { align: 'center' }); }
+      for (let i = 1; i <= pages; i++) { doc.setPage(i); doc.setFontSize(7.5); doc.setTextColor(130); doc.setFont('helvetica', 'normal'); txt('This is a computer generated ' + (po ? 'purchase order' : 'invoice') + (pages > 1 ? '  |  Page ' + i + ' of ' + pages : ''), W / 2, 291, { align: 'center' }); }
       return { doc, end: y };
     };
 
@@ -636,7 +694,7 @@
       if (r.doc.getNumberOfPages() === 1) { doc = r.doc; for (let g = 283 - r.end; g > 2; g -= 4) { const q = build(k, g).doc; if (q.getNumberOfPages() === 1) { doc = q; break; } } break; }
     }
     if (!doc) doc = build(0.85).doc;
-    A.deliver((sale ? 'Invoice_' : 'Bill_') + v.no.replace(/[^A-Za-z0-9-]+/g, '-') + '.pdf', doc.output('blob'));
+    A.deliver(docFile(v) + v.no.replace(/[^A-Za-z0-9-]+/g, '-') + '.pdf', doc.output('blob'));
   };
 
   // ---------- backup helpers ----------
@@ -661,10 +719,10 @@
     if (!data || !Array.isArray(data.accounts) || !Array.isArray(data.parties) || !Array.isArray(data.vouchers) || !data.company) { A.toast('This does not look like a Sahara books backup.', 'bad'); return; }
     if (!(await A.confirm('Replace all current data with this backup? <br><b>' + data.parties.length + ' parties, ' + data.vouchers.length + ' vouchers.</b>', 'Replace data', true))) return;
     A.autoBackup('restore');
-    const prevP = A.S.parties.map((p) => p.id), prevV = A.S.vouchers.map((v) => v.id);
-    const S = Object.assign(fresh(), data); S.demo = false; delete S.migrate;
+    const prevP = A.S.parties.map((p) => p.id), prevV = A.S.vouchers.map((v) => v.id), prevO = (A.S.pos || []).map((p) => p.id);
+    const S = Object.assign(fresh(), data); if (!Array.isArray(S.pos)) S.pos = []; S.demo = false; delete S.migrate;
     A.S = S; A.ui.fy = E.fyStartYear(today());
-    A.store.persistAll(); A.store.purge(prevP, prevV); A.refresh(); A.toast('Backup restored');
+    A.store.persistAll(); A.store.purge(prevP, prevV, prevO); A.refresh(); A.toast('Backup restored');
   }
 
   // ---------- global events ----------
@@ -674,6 +732,21 @@
   A.H.newVParty = (el) => { const id = el.dataset.id, t = el.dataset.t; A.newVoucher(t, t === 'sale' || t === 'purchase' ? { partyId: id } : { counter: 'p:' + id }); };
   A.H.vView = (el) => A.forms.view(el.dataset.id);
   A.H.vEdit = (el) => A.editVoucher(el.dataset.id);
+  A.H.newPO = () => A.newPO();
+  A.H.poView = (el) => A.forms.viewPO(el.dataset.id);
+  A.H.poEdit = (el) => A.forms.invoice('po', el.dataset.id);
+  A.H.poEdit2 = (el) => { A.closeModal(); A.forms.invoice('po', el.dataset.id); };
+  A.H.poRecv = (el) => A.receivePO(el.dataset.id);
+  A.H.poRecv2 = (el) => { A.closeModal(); A.receivePO(el.dataset.id); };
+  A.H.poState = async (el) => {
+    const o = (A.S.pos || []).find((x) => x.id === el.dataset.id); if (!o) return; const s = el.dataset.s;
+    if (s === 'cancelled' && !(await A.confirm('Cancel purchase order <b>' + esc(o.no) + '</b>? Isse kuch delete nahi hota, bas status Cancelled ho jata hai.', 'Cancel order', true))) return;
+    A.closeModal(); A.upsertPO(Object.assign({}, o, { state: s })); A.toast(o.no + (s === 'open' ? ' reopened' : s === 'closed' ? ' closed' : ' cancelled'));
+  };
+  A.H.poDel = async (el) => {
+    const o = (A.S.pos || []).find((x) => x.id === el.dataset.id); if (!o) return;
+    if (await A.confirm('Delete purchase order <b>' + esc(o.no) + '</b> (₹ ' + fmt(o.total) + ')? Is par bane purchase bills rahenge, sirf link hat jayega.', 'Delete', true)) { A.deletePO(o.id); A.toast('Deleted ' + o.no); }
+  };
   A.H.vEdit2 = (el) => { A.closeModal(); A.editVoucher(el.dataset.id); };
   A.H.vDel = async (el) => {
     const v = A.S.vouchers.find((x) => x.id === el.dataset.id); if (!v) return;
@@ -782,8 +855,8 @@
   A.H.clearAll = async () => {
     if (!(await A.confirm('Erase <b>all</b> parties, vouchers and settings?<br>Ek backup file apne aap download ho jayegi, aur server par bhi purani copy safe rahegi.', 'Erase everything', true))) return;
     A.autoBackup('erase');
-    const pp = A.S.parties.map((p) => p.id), vv = A.S.vouchers.map((v) => v.id);
-    A.S = fresh(); A.store.persistAll(); A.store.purge(pp, vv); A.ui.fy = E.fyStartYear(today()); A.refresh(); A.toast('All data erased');
+    const pp = A.S.parties.map((p) => p.id), vv = A.S.vouchers.map((v) => v.id), oo = (A.S.pos || []).map((p) => p.id);
+    A.S = fresh(); A.store.persistAll(); A.store.purge(pp, vv, oo); A.ui.fy = E.fyStartYear(today()); A.refresh(); A.toast('All data erased');
   };
 
   document.addEventListener('click', (e) => {
@@ -851,9 +924,10 @@
       if (!S.accounts || !S.accounts.length) S.accounts = E.defaultAccounts();
       if (!S.stock) S.stock = { opening: 0, closing: {} };
       if (!Array.isArray(S.items)) S.items = [];
+      if (!Array.isArray(S.pos)) S.pos = [];
       A.S = S;
       if (!S.items.length && S.vouchers.some((v) => v.type === 'sale' || v.type === 'purchase')) { if (E.syncAll(S)) A.saveMeta(); }
-      if (S.migrate) { delete S.migrate; A.store.persistAll(); if (A.store.reconcile) { A.store.purge(A.store.reconcile.p, A.store.reconcile.v); A.store.reconcile = null; } }
+      if (S.migrate) { delete S.migrate; A.store.persistAll(); if (A.store.reconcile) { A.store.purge(A.store.reconcile.p, A.store.reconcile.v, A.store.reconcile.o); A.store.reconcile = null; } }
     } else if (A.store.kind === 'server' && A.store.mode === 'cloud') {
       A.S = fresh(); A.store.persistAll();
     } else { A.S = E.sampleData(today()); A.S.demo = true; }

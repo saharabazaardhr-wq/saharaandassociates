@@ -48,8 +48,9 @@
             S = E.defaultState(A.u.today());
             Object.assign(S, { booksFrom: m.booksFrom || S.booksFrom, company: m.company || S.company, tax: m.tax || S.tax, accounts: m.accounts || S.accounts, stock: m.stock || S.stock, items: m.items || [] });
             const years = m.shards || [];
-            const [ps, ...vs] = await Promise.all([base.collection('parties').get(), ...years.map((y) => base.collection('vch_' + y).get())]);
+            const [ps, pq, ...vs] = await Promise.all([base.collection('parties').get(), base.collection('pos').get().catch(() => ({ docs: [] })), ...years.map((y) => base.collection('vch_' + y).get())]);
             S.parties = ps.docs.map((d) => clone(d.data()));
+            S.pos = pq.docs.map((d) => clone(d.data()));
             vs.forEach((q, i) => q.docs.forEach((d) => { const v = clone(d.data()); S.vouchers.push(v); this.shardOf.set(v.id, years[i]); }));
           }
           const local = this.readLocal();
@@ -65,7 +66,7 @@
           if (this.kind === 'server' && this.dirty() && local) {
             // changes were made while the server could not be reached
             if (!S || window.confirm('Offline rehte hue kiye gaye changes mile hain. Unhe server par upload karein?\n\nOK = upload karein\nCancel = server ka data lein (offline changes hat jayenge)')) {
-              this.reconcile = S ? { p: S.parties.map((x) => x.id), v: S.vouchers.map((x) => x.id) } : null;
+              this.reconcile = S ? { p: S.parties.map((x) => x.id), v: S.vouchers.map((x) => x.id), o: (S.pos || []).map((x) => x.id) } : null;
               this.clearDirty(); local.migrate = true; return local;
             }
             this.clearDirty();
@@ -123,6 +124,7 @@
       if (op.kind === 'all') {
         await attempt(() => base.set(clone(metaOf(S))));
         await attempt(() => base.bulkSet('parties', S.parties.map((p) => ({ id: p.id, data: clone(p) }))));
+        if ((S.pos || []).length) await attempt(() => base.bulkSet('pos', S.pos.map((p) => ({ id: p.id, data: clone(p) }))));
         const by = {}, moved = {};
         S.vouchers.forEach((v) => {
           const fy = E.fyStartYear(v.date); (by[fy] = by[fy] || []).push({ id: v.id, data: clone(v) });
@@ -135,6 +137,7 @@
       }
       if (op.kind === 'purge') {
         if (op.parties.length) await attempt(() => base.bulkDelete('parties', op.parties));
+        if (op.pos && op.pos.length) await attempt(() => base.bulkDelete('pos', op.pos));
         const by = {}; op.vouchers.forEach((id) => { const o = this.shardOf.get(id); if (o != null) (by[o] = by[o] || []).push(id); });
         for (const o of Object.keys(by)) await attempt(() => base.bulkDelete('vch_' + o, by[o]));
         op.vouchers.forEach((id) => this.shardOf.delete(id));
@@ -143,6 +146,10 @@
       if (op.kind === 'meta') { await attempt(() => base.set(clone(metaOf(S)))); return mirror(); }
       if (op.kind === 'party') {
         const p = S.parties.find((x) => x.id === op.id); const ref = base.collection('parties').doc(op.id);
+        await attempt(() => (p ? ref.set(clone(p)) : ref.delete())); return mirror();
+      }
+      if (op.kind === 'po') {
+        const p = (S.pos || []).find((x) => x.id === op.id); const ref = base.collection('pos').doc(op.id);
         await attempt(() => (p ? ref.set(clone(p)) : ref.delete())); return mirror();
       }
       if (op.kind === 'voucher') {
@@ -165,17 +172,19 @@
       this.enqueue({ kind: 'meta' });
       S.parties.forEach((p) => this.enqueue({ kind: 'party', id: p.id }));
       S.vouchers.forEach((v) => this.enqueue({ kind: 'voucher', id: v.id }));
+      (S.pos || []).forEach((p) => this.enqueue({ kind: 'po', id: p.id }));
     },
 
     /** Remove stored documents that are no longer in state (used by import / clear). */
-    async purge(prevParties, prevVouchers) {
+    async purge(prevParties, prevVouchers, prevPos) {
       if (this.mode !== 'cloud') return;
       const S = A.S;
-      const keepP = new Set(S.parties.map((p) => p.id)), keepV = new Set(S.vouchers.map((v) => v.id));
-      const gone = { parties: [...prevParties].filter((id) => !keepP.has(id)), vouchers: [...prevVouchers].filter((id) => !keepV.has(id)) };
-      if (this.base && this.base.bulkDelete) { if (gone.parties.length || gone.vouchers.length) this.enqueue(Object.assign({ kind: 'purge' }, gone)); return; }
+      const keepP = new Set(S.parties.map((p) => p.id)), keepV = new Set(S.vouchers.map((v) => v.id)), keepO = new Set((S.pos || []).map((p) => p.id));
+      const gone = { parties: [...prevParties].filter((id) => !keepP.has(id)), vouchers: [...prevVouchers].filter((id) => !keepV.has(id)), pos: [...(prevPos || [])].filter((id) => !keepO.has(id)) };
+      if (this.base && this.base.bulkDelete) { if (gone.parties.length || gone.vouchers.length || gone.pos.length) this.enqueue(Object.assign({ kind: 'purge' }, gone)); return; }
       gone.parties.forEach((id) => this.enqueue({ kind: 'party', id }));
       gone.vouchers.forEach((id) => this.enqueue({ kind: 'voucher', id }));
+      gone.pos.forEach((id) => this.enqueue({ kind: 'po', id }));
     },
   };
 

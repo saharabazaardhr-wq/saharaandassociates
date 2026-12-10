@@ -18,5 +18,9 @@ and that person needs a Supabase Auth user with the same e-mail. "Bina login" ke
 - Erase / Restore-from-file download a backup file first. Sample data can never hold bills: creating one asks to start your own books.
 - A signed-in server with no books starts empty (never sample data).
 
+## Purchase orders
+
+Transactions > *Purchase Orders* (or ＋ New voucher > Purchase order). Orders are stored in their own `pos` collection, so they never touch accounts, stock or GST. Print / PDF go to the supplier. *Receive goods* opens a purchase bill pre-filled with the pending quantity; status (Open, Partly received, Received) follows from the bills raised against the order. Orders can be closed, cancelled or reopened.
+
 ## Look and feel
 Forest-green sidebar with icons and a books-health box, cream background, pastel stat cards, serif headings (Fraunces + DM Sans). Dashboard: welcome header with quick add, six KPI cards with mini charts, sales trend, expense donut, top customers, alerts (overdue, payables, out of stock), GST flow and customer overview.

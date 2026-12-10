@@ -100,6 +100,7 @@
       accounts: defaultAccounts(),
       parties: [],
       vouchers: [],
+      pos: [],
       stock: { opening: 0, closing: {} },
       items: [],
     };
@@ -512,6 +513,47 @@
     return prefix + '/' + fyLabel(sy) + '/' + pad(max + 1, 4);
   }
 
+  // ---------- purchase orders (kept apart from vouchers: no effect on accounts, stock or GST) ----------
+  function nextPoNo(state, date) {
+    const sy = fyStartYear(date), { from, to } = fyRange(sy);
+    let max = 0;
+    (state.pos || []).forEach((o) => {
+      if (o.date < from || o.date > to) return;
+      const m = /(\d+)$/.exec(o.no || ''); if (m) max = Math.max(max, parseInt(m[1], 10));
+    });
+    return 'PO/' + fyLabel(sy) + '/' + pad(max + 1, 4);
+  }
+  function buildPO(state, base) { return buildInvoice(state, Object.assign({}, base, { type: 'po' })); }
+  function validatePO(state, o) {
+    const e = [];
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(o.date || '')) e.push('Enter a valid PO date.');
+    if (o.expected && !/^\d{4}-\d{2}-\d{2}$/.test(o.expected)) e.push('Enter a valid expected delivery date.');
+    else if (o.expected && o.date && o.expected < o.date) e.push('Expected delivery cannot be before the PO date.');
+    if (!o.no) e.push('PO number is required.');
+    else if ((state.pos || []).some((x) => x.no === o.no && x.id !== o.id)) e.push('PO number ' + o.no + ' is already used. Change it.');
+    if (!o.partyId) e.push('Select a supplier.');
+    if (!(o.lines || []).some((l) => num(l.qty) > 0)) e.push('Add at least one item with quantity.');
+    return e;
+  }
+  /** How much of a PO has arrived, from the purchase bills raised against it (matched by item name). */
+  function poProgress(state, o) {
+    const got = new Map();
+    state.vouchers.forEach((v) => { if (v.type === 'purchase' && v.poId === o.id) (v.lines || []).forEach((l) => { const k = itemKey(l.desc); got.set(k, (got.get(k) || 0) + num(l.qty)); }); });
+    let ordered = 0, received = 0;
+    const lines = (o.lines || []).map((l) => {
+      const k = itemKey(l.desc), ord = num(l.qty), have = got.get(k) || 0, take = Math.min(have, ord);
+      got.set(k, have - take); ordered += ord; received += take;
+      return { desc: l.desc, ordered: ord, received: r2(take), pending: r2(ord - take) };
+    });
+    const bills = state.vouchers.filter((v) => v.type === 'purchase' && v.poId === o.id);
+    let status = 'Open';
+    if (o.state === 'cancelled') status = 'Cancelled';
+    else if (ordered > 0 && received >= ordered - 1e-9) status = 'Received';
+    else if (o.state === 'closed') status = 'Closed';
+    else if (received > 0) status = 'Partly received';
+    return { lines, ordered: r2(ordered), received: r2(received), pct: ordered ? Math.round(received * 100 / ordered) : 0, status, bills, live: status === 'Open' || status === 'Partly received' };
+  }
+
   const settleOf = (v) => r2(num(v.amount) + num(v.tds));
   const voucherAmount = (v) => (v.type === 'sale' || v.type === 'purchase' || v.type === 'expense' ? num(v.total) : num(v.amount));
 
@@ -691,6 +733,11 @@
     settle('payment', 174, s2, 40000, 'a:bank1', 0, 'UPI 7712');
     sale(180, c4, [L('Corrugated cartons 5-ply', '4819', 600, 'Nos', 54, 0, 12)]);
     sale(186, c2, [L('Industrial power drill 750W', '8467', 12, 'Nos', 3450, 0, 18)]);
+    // sample purchase orders: one fully received through a bill, one waiting for delivery
+    const po = (d, p, lines, extra) => { const o = buildPO(st, Object.assign({ id: 'x' + uid() + 'p' + st.pos.length, ts: Date.now() + st.pos.length, date: D(d), partyId: p.id, lines, state: 'open', narration: '' }, extra || {})); o.no = nextPoNo(st, o.date); st.pos.push(o); return o; };
+    const po1 = po(86, s1, [L('MS Sheet 2mm (IS 2062)', '7208', 10, 'MT', 52500, 0, 18)], { expected: D(89), terms: 'Payment within 30 days of delivery' });
+    st.vouchers.forEach((v) => { if (v.type === 'purchase' && v.refNo === 'SS/0577') v.poId = po1.id; });
+    po(184, s3, [L('Industrial power drill 750W', '8467', 40, 'Nos', 2600, 0, 18)], { expected: addDays(todayISO, 7), terms: 'Delivery at our godown, Dharuhera', refNo: 'Quote DP/Q-318' });
     st.stock.closing[sy] = 520000;
     syncAll(st);
     const mv = itemStock(st);
@@ -705,6 +752,6 @@
     postingsOf, buildIndex, nameOf, openingOf, sumRange, balanceAt, ledger,
     allocMap, partyBills, ageing, autoAllocate, partyKind,
     stockOpening, stockClosing, pnl, priorProfit, openingDifference, balanceSheet, trialBalance,
-    gstSummary, rateSummary, hsnSummary, nextNo, settleOf, voucherAmount, validateVoucher, numToWords, toCSV, sampleData,
+    gstSummary, rateSummary, hsnSummary, nextNo, nextPoNo, buildPO, validatePO, poProgress, settleOf, voucherAmount, validateVoucher, numToWords, toCSV, sampleData,
   };
 });

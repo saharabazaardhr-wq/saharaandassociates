@@ -210,8 +210,10 @@
     const alRows = odAll.slice(0, 5).map((r) => '<tr><td class="nm">' + partyLink(r.x.p.id) + '</td><td class="n">' + fmt(r.a.overdue) + '</td><td>' + ageChip(r.a) + '</td></tr>').join('');
     const pay5 = payAll.map((x) => ({ x, a: E.ageing(S, A.idx, x.p.id, 'Cr', st.asOf) })).filter((r) => r.a.net > 0.5).sort((a, b) => b.a.net - a.a.net).slice(0, 4);
     let outSt = []; try { const im = E.itemStock(S); outSt = (S.items || []).map((i) => ({ name: i.name, q: (im.get(E.itemKey ? E.itemKey(i.name) : i.name) || {}).onHand })).filter((i) => i.q != null && i.q <= 0).slice(0, 4); } catch (e) { outSt = []; }
+    const poLive = (S.pos || []).map((o) => ({ o, pr: E.poProgress(S, o) })).filter((r) => r.pr.live).sort((a, b) => ((a.o.expected || '9') < (b.o.expected || '9') ? -1 : 1));
     const alerts = panel('Alerts', '<div class="altsec">Overdue receivables</div>' + (alRows ? '<table class="tbl top5"><thead><tr><th>Party</th><th class="n">Overdue ₹</th><th>Age</th></tr></thead><tbody>' + alRows + '</tbody></table>' : '<div class="empty">No overdue receivables.</div>')
       + (pay5.length ? '<div class="altsec">Largest payables</div><table class="tbl top5"><tbody>' + pay5.map((r) => '<tr><td class="nm">' + partyLink(r.x.p.id) + '</td><td class="n">' + fmt(r.a.net) + '</td></tr>').join('') + '</tbody></table>' : '')
+      + (poLive.length ? '<div class="altsec">Purchase orders waiting</div><table class="tbl top5"><tbody>' + poLive.slice(0, 4).map((r) => '<tr><td class="nm"><a href="#po" class="lnk">' + esc(r.o.no) + '</a> <small class="muted">' + esc((A.idx.partyById.get(r.o.partyId) || {}).name || '') + '</small></td><td class="n">' + (r.o.expected ? fdate(r.o.expected) : '—') + '</td><td>' + (r.o.expected && r.o.expected < today() ? '<span class="pill bad">Late</span>' : r.pr.status === 'Partly received' ? '<span class="pill warn">Partly</span>' : '<span class="pill">Open</span>') + '</td></tr>').join('') + '</tbody></table>' : '')
       + (outSt.length ? '<div class="altsec">Out of stock</div><table class="tbl top5"><tbody>' + outSt.map((i) => '<tr><td class="nm">' + esc(i.name) + '</td><td class="n"><span class="pill bad">Out of stock</span></td></tr>').join('') + '</tbody></table>' : ''),
       '<a class="lnk" href="#debtors">All debtors</a>');
     // gst flow
@@ -295,7 +297,32 @@
     return pageHead(LIST_TITLE[type], LIST_SUB[type] + ' · ' + fyTxt(), '<button type="button" class="btn pri" data-act="newV" data-t="' + type + '">＋ ' + NEW_LABEL[type] + '</button>' + (type === 'purchase' || type === 'expense' ? '<button type="button" class="btn" data-act="scanBill">📷 Scan bill</button>' : '')) + panel('', filters + '<div id="listArea">' + listVouchers(type) + '</div>');
   }
   Object.keys(TYPE_BY_ROUTE).forEach((r) => { A.pages[r] = () => pVoucherList(TYPE_BY_ROUTE[r]); });
-  A.listArea = (type) => listVouchers(type);
+  // ---------- purchase orders ----------
+  const PO_CHIP = { Open: '', 'Partly received': 'warn', Received: 'good', Closed: '', Cancelled: 'bad' };
+  A.poStatusChip = (o, pr) => { const t = today(); const late = pr.live && o.expected && o.expected < t ? E.daysBetween(o.expected, t) : 0; return chip(pr.status, PO_CHIP[pr.status]) + (late ? ' ' + chip(late + 'd late', 'bad') : ''); };
+  function listPOs() {
+    const f = A.ui.flt.po || (A.ui.flt.po = { q: '', party: '', status: '' });
+    const { from, to } = E.fyRange(A.ui.fy);
+    let rows = (A.S.pos || []).filter((o) => o.date >= from && o.date <= to).map((o) => ({ o, pr: E.poProgress(A.S, o) }));
+    if (f.party) rows = rows.filter((r) => r.o.partyId === f.party);
+    if (f.q) { const q = f.q.toLowerCase(); rows = rows.filter((r) => (r.o.no + ' ' + (r.o.refNo || '') + ' ' + (A.idx.partyById.get(r.o.partyId) || {}).name + ' ' + (r.o.narration || '') + ' ' + r.o.lines.map((l) => l.desc).join(' ')).toLowerCase().includes(q)); }
+    if (f.status) rows = rows.filter((r) => (f.status === 'live' ? r.pr.live : r.pr.status === f.status));
+    rows.sort((a, b) => (a.o.date < b.o.date ? 1 : a.o.date > b.o.date ? -1 : (a.o.ts || 0) < (b.o.ts || 0) ? 1 : -1));
+    if (!rows.length) return empty('No purchase orders found for ' + fyTxt() + (f.q || f.party || f.status ? ' with these filters' : '') + '.');
+    const live = rows.filter((r) => r.pr.live), pend = r2(live.reduce((s, r) => s + r.o.total * (1 - r.pr.pct / 100), 0)), total = r2(rows.reduce((s, r) => s + r.o.total, 0));
+    const act = (r) => '<div class="ra"><button type="button" class="lnk" data-act="poView" data-id="' + r.o.id + '">View</button>' + (r.pr.live ? '<button type="button" class="lnk" data-act="poRecv" data-id="' + r.o.id + '">Receive</button>' : '') + '<button type="button" class="lnk" data-act="poEdit" data-id="' + r.o.id + '">Edit</button><button type="button" class="lnk dng" data-act="poDel" data-id="' + r.o.id + '">Delete</button></div>';
+    return '<div class="listsum">' + rows.length + ' order' + (rows.length === 1 ? '' : 's') + ' · total <b>₹ ' + fmt(total) + '</b> · waiting for delivery <b>' + live.length + '</b> (≈ ₹ ' + fmt(pend) + ')</div><div class="scroll"><table class="tbl"><thead><tr><th>Date</th><th>PO no.</th><th>Supplier</th><th>Expected</th><th class="n">Total</th><th>Received</th><th>Status</th><th></th></tr></thead><tbody>'
+      + rows.map((r) => '<tr><td>' + fdate(r.o.date) + '</td><td><button type="button" class="lnk" data-act="poView" data-id="' + r.o.id + '">' + esc(r.o.no) + '</button></td><td>' + partyLink(r.o.partyId) + '</td><td>' + (r.o.expected ? fdate(r.o.expected) : '—') + '</td><td class="n b">' + fmt(r.o.total) + '</td><td><div class="share"><div class="meter"><i style="width:' + r.pr.pct + '%"></i></div><small>' + r.pr.pct + '%</small></div></td><td>' + A.poStatusChip(r.o, r.pr) + '</td><td>' + act(r) + '</td></tr>').join('') + '</tbody></table></div>';
+  }
+  A.pages.po = function () {
+    const f = A.ui.flt.po || (A.ui.flt.po = { q: '', party: '', status: '' });
+    const plist = A.S.parties.filter((p) => p.type === 'Supplier' || p.type === 'Both').sort((a, b) => a.name.localeCompare(b.name));
+    const filters = '<div class="filters"><input type="search" data-f="q" data-t="po" placeholder="Search PO number, supplier or item" value="' + esc(f.q) + '" aria-label="Search">'
+      + '<select data-f="party" data-t="po" aria-label="Supplier"><option value="">All suppliers</option>' + opts(plist.map((p) => [p.id, p.name]), f.party) + '</select>'
+      + '<select data-f="status" data-t="po" aria-label="Status"><option value="">Any status</option>' + opts([['live', 'Waiting for delivery'], ['Received', 'Received'], ['Closed', 'Closed'], ['Cancelled', 'Cancelled']], f.status) + '</select></div>';
+    return pageHead('Purchase Orders', 'Orders sent to suppliers · no effect on accounts until the bill arrives · ' + fyTxt(), '<button type="button" class="btn pri" data-act="newPO">＋ New purchase order</button>') + panel('', filters + '<div id="listArea">' + listPOs() + '</div>');
+  };
+  A.listArea = (type) => (type === 'po' ? listPOs() : listVouchers(type));
 
   // ---------- Day book ----------
   A.pages.daybook = function () {
@@ -628,7 +655,7 @@
   // ---------- shell & router ----------
   const NAV = [
     ['Overview', [['dashboard', 'Dashboard']]],
-    ['Transactions', [['sales', 'Sales'], ['purchases', 'Purchases'], ['receipts', 'Receipts'], ['payments', 'Payments'], ['expenses', 'Expenses'], ['contra', 'Contra'], ['daybook', 'Day Book']]],
+    ['Transactions', [['sales', 'Sales'], ['purchases', 'Purchases'], ['po', 'Purchase Orders'], ['receipts', 'Receipts'], ['payments', 'Payments'], ['expenses', 'Expenses'], ['contra', 'Contra'], ['daybook', 'Day Book']]],
     ['Stock', [['items', 'Inventory']]],
     ['Parties', [['parties', 'Party Profiles'], ['ledger', 'Party Ledger'], ['debtors', 'Sundry Debtors'], ['creditors', 'Sundry Creditors']]],
     ['Statements', [['pnl', 'Profit & Loss'], ['balance-sheet', 'Balance Sheet'], ['trial-balance', 'Trial Balance']]],
@@ -640,6 +667,7 @@
     dashboard: '<rect x="3" y="3" width="7" height="9" rx="1.6"/><rect x="14" y="3" width="7" height="5" rx="1.6"/><rect x="14" y="12" width="7" height="9" rx="1.6"/><rect x="3" y="16" width="7" height="5" rx="1.6"/>',
     sales: '<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.2"/>',
     purchases: '<path d="M6 7h12l1 13H5L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/>',
+    po: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/>',
     receipts: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8.5 12.5L12 16l3.5-3.5"/>',
     payments: '<circle cx="12" cy="12" r="9"/><path d="M12 16V8M8.5 11.5L12 8l3.5 3.5"/>',
     expenses: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 10h18M7 15h4"/>',
