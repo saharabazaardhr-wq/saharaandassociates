@@ -147,7 +147,7 @@
     })();
     const itemRate = (it) => { const ex = num(isSale ? it.saleRate : it.purchaseRate); return f.taxMode === 'incl' ? r2(ex * (1 + num(it.gst) / 100)) : ex; };
     const lineRow = (l, i) => '<tr data-i="' + i + '"><td class="sn">' + (i + 1) + '</td><td><input class="ln-desc" list="descList" value="' + esc(l.desc) + '" placeholder="Item or service" aria-label="Description"><small class="stk"></small></td><td><input class="ln-hsn mono" value="' + esc(l.hsn) + '" maxlength="8" inputmode="numeric" aria-label="HSN"></td><td><input class="ln-qty n" type="number" step="any" min="0" value="' + esc(l.qty) + '" aria-label="Quantity"></td><td><select class="ln-unit" aria-label="Unit">' + opts(UNITS, l.unit || 'Nos') + '</select></td><td><input class="ln-rate n" type="number" step="any" min="0" value="' + esc(l.rate) + '" aria-label="Rate"></td><td><input class="ln-disc n" type="number" step="any" min="0" max="100" value="' + esc(l.disc) + '" aria-label="Discount percent"></td><td><select class="ln-gst" aria-label="GST rate">' + opts(GST_RATES.map((r) => [String(r), r + '%']), String(num(l.gst))) + '</select></td><td class="n"><input class="ln-amt n" type="number" step="any" min="0" aria-label="Line amount"></td><td><button type="button" class="x sm" data-act="lnDel" aria-label="Remove line">×</button></td></tr>';
-    const body = '<form id="invForm" autocomplete="off">' + (SC ? A.scan.notice(SC, (SC.addedSupplier ? ' New supplier added: <b>' + esc(S.parties.find((p) => p.id === f.partyId).name) + '</b>.' : '') + (f.partyId ? '' : ' Supplier not found. Choose or add one.')) : '') + '<div class="err" id="ifErr" hidden></div>'
+    const body = '<form id="invForm" autocomplete="off">' + (!S.tax.gstin ? '<div class="note" style="margin-bottom:10px"><b>Aapke firm ka GSTIN abhi bhara nahi hai</b>, isliye ye document par nahi chhapega. <a href="#taxation" class="lnk" data-act="mClose">Taxation (GST, TDS) → Registration</a> mein GSTIN bharein.</div>' : '') + (SC ? A.scan.notice(SC, (SC.addedSupplier ? ' New supplier added: <b>' + esc(S.parties.find((p) => p.id === f.partyId).name) + '</b>.' : '') + (f.partyId ? '' : ' Supplier not found. Choose or add one.')) : '') + '<div class="err" id="ifErr" hidden></div>'
       + '<div class="grid g4">'
       + field(isSale ? 'Customer' : 'Supplier', '<div class="inl"><select name="partyId" id="ifParty"><option value="">Select…</option>' + opts(parties().map((p) => [p.id, p.name]), f.partyId) + '</select><button type="button" class="btn sm" data-act="ifNewParty">＋ New</button></div>', 'w2')
       + field('Date', '<input type="date" name="date" value="' + f.date + '">')
@@ -505,7 +505,7 @@
     const name = isCompany ? (c.legalName || c.name) : p.name, a = isCompany ? c : p;
     const gst = isCompany ? t.gstin : p.gstin, pan = isCompany ? t.pan : p.pan;
     const lines = [a.address, [a.city, a.state, a.pin].filter(Boolean).join(', '), a.stateCode && 'State code: ' + a.stateCode, a.phone && 'Phone: ' + a.phone, isCompany && c.email];
-    return '<b>' + esc(name) + '</b><br>' + lines.filter(Boolean).map(esc).join('<br>') + (gst ? '<br>GSTIN: <b>' + esc(gst) + '</b>' : '<br><small>GSTIN: Unregistered</small>') + (pan ? '<br>PAN: ' + esc(pan) : '');
+    return '<b>' + esc(name) + '</b><br>' + lines.filter(Boolean).map(esc).join('<br>') + (gst ? '<br>GSTIN: <b>' + esc(gst) + '</b>' : isCompany ? '' : '<br><small>GSTIN: Unregistered</small>') + (pan ? '<br>PAN: ' + esc(pan) : '');
   }
   const docById = (id) => A.S.vouchers.find((x) => x.id === id) || (A.S.pos || []).find((x) => x.id === id) || null;
   const docLabel = (v) => (v.type === 'po' ? 'Purchase order ' : v.type === 'sale' ? 'Invoice ' : 'Bill ');
@@ -608,7 +608,7 @@
     const pos = sale ? p : c, posTxt = [pos.state, pos.stateCode && '(' + pos.stateCode + ')'].filter(Boolean).join(' ') || '-';
     const W = 210, M = 12;
     const who = (isCo) => { const a = isCo ? c : p, gst = isCo ? t.gstin : p.gstin, pan = isCo ? t.pan : p.pan;
-      return [{ b: 1, s: isCo ? (c.legalName || c.name) : p.name }, a.address, [a.city, a.state, a.pin].filter(Boolean).join(', '), a.stateCode && 'State code: ' + a.stateCode, a.phone && 'Phone: ' + a.phone, isCo && c.email, gst ? 'GSTIN: ' + gst : 'GSTIN: Unregistered', pan && 'PAN: ' + pan].filter(Boolean).map((l) => (typeof l === 'string' ? { s: l } : l)); };
+      return [{ b: 1, s: isCo ? (c.legalName || c.name) : p.name }, a.address, [a.city, a.state, a.pin].filter(Boolean).join(', '), a.stateCode && 'State code: ' + a.stateCode, a.phone && 'Phone: ' + a.phone, isCo && c.email, gst ? 'GSTIN: ' + gst : isCo ? '' : 'GSTIN: Unregistered', pan && 'PAN: ' + pan].filter(Boolean).map((l) => (typeof l === 'string' ? { s: l } : l)); };
 
     /** Draw the whole invoice at scale k (1 = normal, smaller = tighter so more items fit on one page). */
     const build = (k, extra) => {
