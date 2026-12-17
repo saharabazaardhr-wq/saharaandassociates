@@ -1016,28 +1016,12 @@
     const k = nameKey(t), low = t.toLowerCase();
     return (state.items || []).find((i) => nameKey(i.name) === k || (i.code && String(i.code).toLowerCase() === low) || (i.barcode && String(i.barcode).toLowerCase() === low)) || null;
   }
-  /** Message when this voucher repeats one that is already recorded, else ''. */
+  /** Message when this supplier bill number is already recorded for the same supplier, else ''. Any number of different bills a day is fine. */
   function dupVoucher(state, v) {
-    const others = (state.vouchers || []).filter((x) => x.id !== v.id && x.type === v.type);
     if (v.type === 'purchase' && v.partyId && v.refNo) {
-      const h = others.find((x) => x.partyId === v.partyId && String(x.refNo || '').trim().toLowerCase() === String(v.refNo).trim().toLowerCase());
-      if (h) return 'Supplier bill ' + v.refNo + ' is already recorded for this supplier as ' + h.no + '.';
-    }
-    if (['sale', 'purchase', 'cnote', 'dnote'].includes(v.type) && v.partyId) {
-      const sig = (x) => (x.lines || []).filter((l) => num(l.qty) > 0).map((l) => itemKey(l.desc) + '|' + num(l.qty) + '|' + num(l.rate)).sort().join(';');
-      const mine = sig(v);
-      const h = others.find((x) => x.partyId === v.partyId && x.date === v.date && r2(x.total) === r2(v.total) && sig(x) === mine);
-      if (h) return 'The same bill (same party, date, items and amount) is already entered as ' + h.no + '. Change the date or quantity if this is a different bill.';
-    }
-    if ((v.type === 'receipt' || v.type === 'payment') && v.counter) {
-      const ref = String(v.refNo || '').trim().toLowerCase();
-      const h = others.find((x) => x.counter === v.counter && (ref ? String(x.refNo || '').trim().toLowerCase() === ref : (!String(x.refNo || '').trim() && x.date === v.date && r2(x.amount) === r2(v.amount) && x.mode === v.mode)));
-      if (h) return (ref ? 'Reference ' + v.refNo + ' is already used for this party in ' + h.no + '.' : 'A ' + v.type + ' of the same amount, date and party is already recorded as ' + h.no + '. Add a different reference number if this is a second one.');
-    }
-    if (v.type === 'expense' && v.refNo) {
       const ref = String(v.refNo).trim().toLowerCase();
-      const h = others.find((x) => x.head === v.head && String(x.refNo || '').trim().toLowerCase() === ref && r2(x.amount) === r2(v.amount));
-      if (h) return 'Bill ' + v.refNo + ' for this expense is already recorded as ' + h.no + '.';
+      const h = (state.vouchers || []).find((x) => x.id !== v.id && x.type === 'purchase' && x.partyId === v.partyId && String(x.refNo || '').trim().toLowerCase() === ref);
+      if (h) return 'Supplier bill ' + v.refNo + ' is already recorded for this supplier as ' + h.no + '.';
     }
     return '';
   }

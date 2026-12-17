@@ -367,7 +367,6 @@
     ov.querySelector('#stSave').addEventListener('click', () => {
       const v = Object.assign({}, old || {}, { id: old ? old.id : 'v' + E.uid(), ts: old ? old.ts : Date.now(), type, date: g('date').value, no: g('no').value.trim(), counter: g('counter').value, mode: g('mode').value, amount: r2(num(g('amount').value)), tds: r2(num(g('tds').value)), refNo: g('refNo').value.trim(), narration: g('narration').value.trim(), alloc: g('counter').value[0] === 'p' ? allocFromDOM() : [] });
       const err = E.validateVoucher(S, v), eb = ov.querySelector('#stErr');
-      { const dm = E.dupVoucher(S, v); if (dm) err.push(dm); }
       if (err.length) { eb.hidden = false; eb.innerHTML = err.map(esc).join('<br>'); eb.scrollIntoView({ block: 'nearest' }); return; }
       A.upsertVoucher(v); A.closeModal(); A.toast((isR ? 'Receipt ' : 'Payment ') + v.no + ' saved');
     });
@@ -422,7 +421,6 @@
       const v = E.buildExpense(base);
       if (!(num(v.gst) > 0)) v.itc = false;
       const err = E.validateVoucher(S, v);
-      { const dm = E.dupVoucher(S, v); if (dm) err.push(dm); }
       if (err.length) { eb.hidden = false; eb.innerHTML = err.map(esc).join('<br>'); return; }
       if (newAcct) { S.accounts.push(newAcct); A.saveMeta(); }
       if (old && old.alloc) v.alloc = old.alloc;
