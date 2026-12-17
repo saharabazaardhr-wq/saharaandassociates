@@ -73,7 +73,8 @@
       const d = read(form), err = [];
       d.name = d.name.trim(); d.gstin = d.gstin.trim().toUpperCase(); d.pan = d.pan.trim().toUpperCase();
       if (!d.name) err.push('Enter the party name.');
-      if (A.S.parties.some((x) => x.id !== id && x.name.trim().toLowerCase() === d.name.toLowerCase())) err.push('A party named “' + d.name + '” already exists.');
+      { const c = E.ledgerClash(A.S, d.name, id); if (c) err.push(c.kind === 'party' ? 'A party named “' + c.name + '” already exists. Use that one instead of making it again.' : 'A ledger named “' + c.name + '” already exists, so this name cannot be used for a party.'); }
+      if (d.gstin && A.S.parties.some((x) => x.id !== id && String(x.gstin || '').toUpperCase() === d.gstin)) err.push('This GSTIN is already saved for another party (' + A.S.parties.find((x) => x.id !== id && String(x.gstin || '').toUpperCase() === d.gstin).name + ').');
       if (d.gstin && !E.GSTIN_RE.test(d.gstin)) err.push('GSTIN format is not valid.');
       if (d.pan && !E.PAN_RE.test(d.pan)) err.push('PAN format is not valid.');
       if (!d.stateCode && d.type !== 'Supplier') err.push('Select the state so GST can be split correctly (CGST + SGST or IGST).');
@@ -112,7 +113,7 @@
       const group = a.sys ? a.group : d.group;
       const err = [];
       if (!d.name) err.push('Enter a ledger name.');
-      if (A.S.accounts.some((x) => x.id !== id && x.name.toLowerCase() === d.name.toLowerCase())) err.push('A ledger with this name exists.');
+      { const c = E.ledgerClash(A.S, d.name, id); if (c) err.push(c.kind === 'ledger' ? 'A ledger named “' + c.name + '” already exists. Use that one instead of making it again.' : 'A party named “' + c.name + '” already exists, so this name cannot be used for a ledger.'); }
       if (id && posted && E.isNominal(a.group) !== E.isNominal(group)) err.push('This ledger has transactions, so its group cannot change between balance sheet and profit and loss.');
       if (err.length) { eb.hidden = false; eb.innerHTML = err.map(esc).join('<br>'); return; }
       const rec = Object.assign({}, a, { name: d.name, group, opening: E.isNominal(group) ? 0 : r2(num(d.opening)), openingType: d.openingType || 'Dr' });
@@ -145,7 +146,7 @@
       list.forEach((c) => { c.value = cnt[c.no.toLowerCase()] > 1 ? c.no + ' · ' + c.sup : c.no; });
       return list;
     })();
-    const itemRate = (it) => { const ex = num(isSale ? it.saleRate : it.purchaseRate); return f.taxMode === 'incl' ? r2(ex * (1 + num(it.gst) / 100)) : ex; };
+    const itemRate = (it) => { const ex = num(isSale ? it.saleRate : it.purchaseRate); return f.taxMode === 'incl' ? r2(ex * (1 + (A.itemGst ? A.itemGst(it) : num(it.gst)) / 100)) : ex; };
     const lineRow = (l, i) => '<tr data-i="' + i + '"><td class="sn">' + (i + 1) + '</td><td><input class="ln-desc" list="descList" value="' + esc(l.desc) + '" placeholder="Item or service" aria-label="Description"><small class="stk"></small></td><td><input class="ln-hsn mono" value="' + esc(l.hsn) + '" maxlength="8" inputmode="numeric" aria-label="HSN"></td><td><input class="ln-qty n" type="number" step="any" min="0" value="' + esc(l.qty) + '" aria-label="Quantity"></td><td><select class="ln-unit" aria-label="Unit">' + opts(UNITS, l.unit || 'Nos') + '</select></td><td><input class="ln-rate n" type="number" step="any" min="0" value="' + esc(l.rate) + '" aria-label="Rate"></td><td><input class="ln-disc n" type="number" step="any" min="0" max="100" value="' + esc(l.disc) + '" aria-label="Discount percent"></td><td><select class="ln-gst" aria-label="GST rate">' + opts(GST_RATES.map((r) => [String(r), r + '%']), String(num(l.gst))) + '</select></td><td class="n"><input class="ln-amt n" type="number" step="any" min="0" aria-label="Line amount"></td><td><button type="button" class="x sm" data-act="lnDel" aria-label="Remove line">×</button></td></tr>';
     const body = '<form id="invForm" autocomplete="off">' + (!S.tax.gstin ? '<div class="note" style="margin-bottom:10px"><b>Aapke firm ka GSTIN abhi bhara nahi hai</b>, isliye ye document par nahi chhapega. <a href="#taxation" class="lnk" data-act="mClose">Taxation (GST, TDS) → Registration</a> mein GSTIN bharein.</div>' : '') + (SC ? A.scan.notice(SC, (SC.addedSupplier ? ' New supplier added: <b>' + esc(S.parties.find((p) => p.id === f.partyId).name) + '</b>.' : '') + (f.partyId ? '' : ' Supplier not found. Choose or add one.')) : '') + '<div class="err" id="ifErr" hidden></div>'
       + '<div class="grid g4">'
@@ -157,7 +158,7 @@
       + '</div><div class="pos" id="ifPos"></div>'
       + (type === 'sale' ? '<div class="note imp" id="impBox" hidden><b>Import items from a purchase bill</b><div class="inl"><input id="impNo" list="impList" placeholder="Type or pick purchase bill number" autocomplete="off"><button type="button" class="btn pri sm" data-act="impGo">Import all items</button></div><small id="impMsg" class="muted"></small><datalist id="impList">' + impCands.map((c) => '<option value="' + esc(c.value) + '" label="' + esc(c.label) + '">').join('') + '</datalist></div>' : '')
       + '<div class="scroll"><table class="lines"><thead><tr><th>#</th><th>Description</th><th>HSN / SAC</th><th class="n">Qty</th><th>Unit</th><th class="n" id="thRate">Rate ₹</th><th class="n">Disc %</th><th>GST</th><th class="n" id="thAmt">Amount ₹</th><th></th></tr></thead><tbody id="lineBody">' + f.lines.map(lineRow).join('') + '</tbody></table></div>'
-      + '<datalist id="descList">' + (S.items || []).slice().sort((a, b) => a.name.localeCompare(b.name)).map((it) => { const m = stockMap.get(E.itemKey(it.name)); return '<option value="' + esc(it.name) + '" label="' + esc([it.hsn && 'HSN ' + it.hsn, 'Stock ' + (m ? m.onHand : 0) + ' ' + (it.unit || '')].filter(Boolean).join(' · ')) + '">'; }).join('') + '</datalist>'
+      + '<datalist id="descList">' + (S.items || []).filter((it) => it.active !== false).slice().sort((a, b) => a.name.localeCompare(b.name)).map((it) => { const m = stockMap.get(E.itemKey(it.name)); return '<option value="' + esc(it.name) + '" label="' + esc([it.code && 'Code ' + it.code, it.barcode && 'Bar ' + it.barcode, it.brand, it.group, it.hsn && 'HSN ' + it.hsn, it.kind === 'service' ? 'Service' : 'Stock ' + (m ? m.onHand : 0) + ' ' + (it.unit || '')].filter(Boolean).join(' · ')) + '">'; }).join('') + '</datalist>'
       + '<div class="row between"><div class="row"><button type="button" class="btn sm" data-act="lnAdd">＋ Add item</button>' + (type === 'sale' ? '<button type="button" class="btn sm" data-act="impOpen">⇩ Import from purchase bill</button>' : '') + '</div><div class="totbox" id="ifTot"></div></div>'
       + '<div class="grid g3">' + field(isQT ? 'Notes' : isPO ? 'Notes to supplier' : 'Narration / notes', '<textarea name="narration" rows="2">' + esc(f.narration || '') + '</textarea>', 'w2') + (isPO ? (isQT ? '' : field('Delivery address', '<textarea name="shipTo" rows="2" placeholder="Blank = our company address">' + esc(f.shipTo || '') + '</textarea>')) + field(isQT ? 'Terms (price validity, payment, delivery)' : 'Payment & delivery terms', '<textarea name="terms" rows="2" placeholder="' + (isQT ? 'e.g. 50% advance, balance on delivery. Prices valid for 15 days.' : 'e.g. Payment within 30 days of delivery') + '">' + esc(f.terms || '') + '</textarea>', 'w2') : (isNote ? '<label class="chk"><input type="checkbox" name="stockEffect"' + (f.stockEffect !== false ? ' checked' : '') + '><span>Goods returned — update stock<small>Untick for a rate or discount adjustment with no goods coming back.</small></span></label>' : '') + (isSale ? '' : '<label class="chk"><input type="checkbox" name="itc"' + (f.itc !== false ? ' checked' : '') + '><span>Claim input tax credit on this bill<small>Untick if credit is blocked; GST then becomes part of the purchase cost.</small></span></label>')) + '</div></form>';
     const ov = A.openModal({ title: (old ? 'Edit ' : 'New ') + (isQT ? 'quotation' : isPO ? 'purchase order' : type === 'cnote' ? 'credit note' : type === 'dnote' ? 'debit note' : isSale ? 'sale invoice' : 'purchase bill'), size: 'xl', body, foot: '<button type="button" class="btn" data-act="mClose">Cancel</button><button type="button" class="btn pri" id="invSave">Save ' + (isQT ? 'quotation' : isPO ? 'purchase order' : isCN ? 'credit note' : type === 'dnote' ? 'debit note' : isSale ? 'invoice' : 'bill') + '</button>' });
@@ -172,7 +173,7 @@
       tb.querySelectorAll('tr').forEach((tr, i) => { const el = tr.querySelector('.ln-amt'); if (el !== document.activeElement) { const x = incl ? c.lines[i].lineTotal : c.lines[i].amount; el.value = (num(tr.querySelector('.ln-qty').value) || num(tr.querySelector('.ln-rate').value)) ? x.toFixed(2) : ''; } });
       tb.querySelectorAll('tr').forEach((tr) => {
         const it = E.findItem(S, tr.querySelector('.ln-desc').value), hint = tr.querySelector('.stk'); if (!hint) return;
-        if (!it) { hint.textContent = ''; hint.className = 'stk'; return; }
+        if (!it || it.kind === 'service') { hint.textContent = ''; hint.className = 'stk'; return; }
         const m = stockMap.get(E.itemKey(it.name)), avail = m ? m.onHand : 0, q = num(tr.querySelector('.ln-qty').value);
         const low = type === 'sale' && q > avail;
         hint.className = 'stk' + (low || avail < 0 ? ' bad' : ''); hint.textContent = (low ? 'Only ' : 'In stock: ') + avail + ' ' + (it.unit || '') + (low ? ' in stock' : '');
@@ -201,12 +202,13 @@
         if (den > 0) tr.querySelector('.ln-rate').value = String(+(num(t.value) / den).toFixed(6));
       }
       if (t.classList.contains('ln-desc')) {
-        const it = E.findItem(S, t.value);
+        const it = E.findItem(S, t.value) || E.findItemLoose(S, t.value);
+        if (it && t.value !== it.name && it.active !== false) t.value = it.name;
         if (it) {
           const tr = t.closest('tr');
           if (!tr.querySelector('.ln-hsn').value) tr.querySelector('.ln-hsn').value = it.hsn || '';
           const r = itemRate(it); if (!tr.querySelector('.ln-rate').value && r) tr.querySelector('.ln-rate').value = String(r);
-          tr.querySelector('.ln-unit').value = it.unit || 'Nos'; tr.querySelector('.ln-gst').value = String(num(it.gst));
+          tr.querySelector('.ln-unit').value = it.unit || 'Nos'; tr.querySelector('.ln-gst').value = String(A.itemGst ? A.itemGst(it) : num(it.gst));
           if (!tr.querySelector('.ln-qty').value) tr.querySelector('.ln-qty').value = '1';
         }
       }
@@ -257,12 +259,12 @@
       if (!old && f.quoteId) base.quoteId = f.quoteId;
       const v = E.buildInvoice(S, base);
       const err = E.validateVoucher(S, v);
-      if (type === 'purchase' && v.partyId && v.refNo && S.vouchers.some((x) => x.type === 'purchase' && x.id !== v.id && x.partyId === v.partyId && x.refNo === v.refNo)) err.push('This supplier invoice number is already recorded for this supplier.');
+      { const dm = E.dupVoucher(S, v); if (dm) err.push(dm); }
       lines.forEach((l, i) => { if (!l.desc) err.push('Item ' + (i + 1) + ' needs a description.'); });
       const eb = ov.querySelector('#ifErr');
       if (err.length) { eb.hidden = false; eb.innerHTML = err.map(esc).join('<br>'); eb.scrollIntoView({ block: 'nearest' }); return; }
       if (old && old.alloc) v.alloc = old.alloc;
-      if (E.syncItems(S, v)) A.saveMeta();
+      if (E.syncItems(S, v, true)) A.saveMeta();
       A.upsertVoucher(v); if (!old && f.quoteId) A.quoteConverted(f.quoteId, v.id); A.closeModal(); A.toast((isNote ? (isCN ? 'Credit note ' : 'Debit note ') : isSale ? 'Invoice ' : 'Bill ') + v.no + ' saved');
       if ((isSale || isNote) && !old) A.forms.view(v.id);
     });
@@ -365,6 +367,7 @@
     ov.querySelector('#stSave').addEventListener('click', () => {
       const v = Object.assign({}, old || {}, { id: old ? old.id : 'v' + E.uid(), ts: old ? old.ts : Date.now(), type, date: g('date').value, no: g('no').value.trim(), counter: g('counter').value, mode: g('mode').value, amount: r2(num(g('amount').value)), tds: r2(num(g('tds').value)), refNo: g('refNo').value.trim(), narration: g('narration').value.trim(), alloc: g('counter').value[0] === 'p' ? allocFromDOM() : [] });
       const err = E.validateVoucher(S, v), eb = ov.querySelector('#stErr');
+      { const dm = E.dupVoucher(S, v); if (dm) err.push(dm); }
       if (err.length) { eb.hidden = false; eb.innerHTML = err.map(esc).join('<br>'); eb.scrollIntoView({ block: 'nearest' }); return; }
       A.upsertVoucher(v); A.closeModal(); A.toast((isR ? 'Receipt ' : 'Payment ') + v.no + ' saved');
     });
@@ -411,13 +414,15 @@
       if (head === '__new__') {
         const nm = g('newHead').value.trim();
         if (!nm) { eb.hidden = false; eb.textContent = 'Enter a name for the new expense head.'; return; }
-        const ex = S.accounts.find((a) => a.name.toLowerCase() === nm.toLowerCase());
+        const ex = S.accounts.find((a) => E.nameKey(a.name) === E.nameKey(nm)), pc = !ex && E.ledgerClash(S, nm);
+        if (pc) { eb.hidden = false; eb.textContent = 'A party named “' + pc.name + '” already exists, so this name cannot be used for an expense head.'; return; }
         if (ex) head = 'a:' + ex.id; else { newAcct = { id: 'x' + E.uid(), name: nm, group: 'Indirect Expenses', opening: 0, openingType: 'Dr' }; head = 'a:' + newAcct.id; }
       }
       const base = Object.assign({}, old || {}, { id: old ? old.id : 'v' + E.uid(), ts: old ? old.ts : Date.now(), type: 'expense', date: g('date').value, no: g('no').value.trim(), head, paidFrom: g('paidFrom').value, amount: g('amount').value, gst: num(g('gst').value), interstate: g('interstate').checked, itc: g('itc').checked, refNo: g('refNo').value.trim(), dueDate: g('paidFrom').value[0] === 'p' ? g('dueDate').value : '', narration: g('narration').value.trim() });
       const v = E.buildExpense(base);
       if (!(num(v.gst) > 0)) v.itc = false;
       const err = E.validateVoucher(S, v);
+      { const dm = E.dupVoucher(S, v); if (dm) err.push(dm); }
       if (err.length) { eb.hidden = false; eb.innerHTML = err.map(esc).join('<br>'); return; }
       if (newAcct) { S.accounts.push(newAcct); A.saveMeta(); }
       if (old && old.alloc) v.alloc = old.alloc;
@@ -883,6 +888,7 @@
       if (num(g('rate').value) <= 0 || num(g('rate').value) > 100) err.push('Rate must be between 0 and 100.');
       if (num(g('accDep').value) >= cost) err.push('Depreciation already provided must be less than the cost.');
       if (g('disposedDate').value && g('disposedDate').value < pd) err.push('Sold date is before the purchase date.');
+      if (g('acct').value === '__new') { const c = E.ledgerClash(S, name); if (c) err.push('A ' + c.kind + ' named “' + c.name + '” already exists. Pick it in the ledger list instead of making a new one.'); }
       const eb = ov.querySelector('#asErr'); if (err.length) { eb.hidden = false; eb.innerHTML = err.map(esc).join('<br>'); return; }
       let acct = g('acct').value;
       if (acct === '__new') { acct = 'x' + E.uid(); S.accounts.push({ id: acct, name, group: 'Fixed Assets', opening: 0, openingType: 'Dr' }); }

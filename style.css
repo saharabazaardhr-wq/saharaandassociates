@@ -428,3 +428,9 @@ h1 kbd.hk { font-size: 11px; vertical-align: middle; margin-left: 8px; opacity: 
 @keyframes wnup { from { transform: translateY(190px); } to { transform: translateY(-100%); } }
 @media (max-width: 860px), print { .wn { display: none; } }
 @media (prefers-reduced-motion: reduce) { .wn .wnv { overflow: auto; } .wn .wnt { animation: none; } }
+
+/* item profile */
+.fsec { margin: 14px 0 6px; font-size: 12px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--line2, #e5e9ef); padding-bottom: 4px; }
+.fsec:first-of-type { margin-top: 0; }
+.tbl tr.dim td { opacity: .55; }
+.tbl td.b .sm { font-size: 11.5px; }

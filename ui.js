@@ -822,6 +822,7 @@
     let r = routeName();
     let html, nav = r;
     if (r.startsWith('party-')) { html = A.pages.partyProfile(r.slice(6)); nav = 'parties'; }
+    else if (r.startsWith('item-')) { html = A.pages.itemProfile(r.slice(5)); nav = 'items'; }
     else if (A.pages[r]) html = A.pages[r]();
     else { r = 'dashboard'; nav = r; html = A.pages.dashboard(); }
     document.getElementById('view').innerHTML = html;

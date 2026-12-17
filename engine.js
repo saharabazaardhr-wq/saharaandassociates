@@ -999,6 +999,48 @@
 
   // ---------- stock items ----------
   const itemKey = (name) => String(name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  /** Strong name key: ignores case, spaces, dashes, dots, commas and underscores, so "Basmati-Rice 25 kg" and "basmati rice 25kg" clash. */
+  const nameKey = (name) => String(name || '').toLowerCase().replace(/[\s\-_.,]+/g, '');
+  /** A party or ledger name that is already used by another party or ledger (they share the ledger list). Returns the clashing record or null. */
+  function ledgerClash(state, name, selfId) {
+    const k = nameKey(name); if (!k) return null;
+    const a = (state.accounts || []).find((x) => x.id !== selfId && nameKey(x.name) === k);
+    if (a) return { kind: 'ledger', name: a.name };
+    const p = (state.parties || []).find((x) => x.id !== selfId && nameKey(x.name) === k);
+    return p ? { kind: 'party', name: p.name } : null;
+  }
+  /** Find a stock item by exact name, a look-alike name, item code or barcode. */
+  function findItemLoose(state, text) {
+    const t = String(text || '').trim(); if (!t) return null;
+    const ex = findItem(state, t); if (ex) return ex;
+    const k = nameKey(t), low = t.toLowerCase();
+    return (state.items || []).find((i) => nameKey(i.name) === k || (i.code && String(i.code).toLowerCase() === low) || (i.barcode && String(i.barcode).toLowerCase() === low)) || null;
+  }
+  /** Message when this voucher repeats one that is already recorded, else ''. */
+  function dupVoucher(state, v) {
+    const others = (state.vouchers || []).filter((x) => x.id !== v.id && x.type === v.type);
+    if (v.type === 'purchase' && v.partyId && v.refNo) {
+      const h = others.find((x) => x.partyId === v.partyId && String(x.refNo || '').trim().toLowerCase() === String(v.refNo).trim().toLowerCase());
+      if (h) return 'Supplier bill ' + v.refNo + ' is already recorded for this supplier as ' + h.no + '.';
+    }
+    if (['sale', 'purchase', 'cnote', 'dnote'].includes(v.type) && v.partyId) {
+      const sig = (x) => (x.lines || []).filter((l) => num(l.qty) > 0).map((l) => itemKey(l.desc) + '|' + num(l.qty) + '|' + num(l.rate)).sort().join(';');
+      const mine = sig(v);
+      const h = others.find((x) => x.partyId === v.partyId && x.date === v.date && r2(x.total) === r2(v.total) && sig(x) === mine);
+      if (h) return 'The same bill (same party, date, items and amount) is already entered as ' + h.no + '. Change the date or quantity if this is a different bill.';
+    }
+    if ((v.type === 'receipt' || v.type === 'payment') && v.counter) {
+      const ref = String(v.refNo || '').trim().toLowerCase();
+      const h = others.find((x) => x.counter === v.counter && (ref ? String(x.refNo || '').trim().toLowerCase() === ref : (!String(x.refNo || '').trim() && x.date === v.date && r2(x.amount) === r2(v.amount) && x.mode === v.mode)));
+      if (h) return (ref ? 'Reference ' + v.refNo + ' is already used for this party in ' + h.no + '.' : 'A ' + v.type + ' of the same amount, date and party is already recorded as ' + h.no + '. Add a different reference number if this is a second one.');
+    }
+    if (v.type === 'expense' && v.refNo) {
+      const ref = String(v.refNo).trim().toLowerCase();
+      const h = others.find((x) => x.head === v.head && String(x.refNo || '').trim().toLowerCase() === ref && r2(x.amount) === r2(v.amount));
+      if (h) return 'Bill ' + v.refNo + ' for this expense is already recorded as ' + h.no + '.';
+    }
+    return '';
+  }
   const findItem = (state, name) => { const k = itemKey(name); return k ? (state.items || []).find((i) => itemKey(i.name) === k) : null; };
   /** Quantity movement per item: purchased, sold and stock in hand. exclude = voucher id to ignore (when editing). */
   const STOCK_TYPES = ['sale', 'purchase', 'cnote', 'dnote'];
@@ -1025,14 +1067,15 @@
     return { open, rows, onHand: bal };
   }
   /** Add / refresh stock items from the lines of a sale or purchase. Returns true when the item list changed. */
-  function syncItems(state, v) {
+  function syncItems(state, v, canon) {
     if (!v || (v.type !== 'sale' && v.type !== 'purchase')) return false;
     state.items = state.items || [];
     let changed = false;
     (v.lines || []).forEach((l) => {
       const name = String(l.desc || '').trim(); if (!name) return;
       const g = num(l.gst), exRate = v.taxMode === 'incl' ? r2(num(l.rate) / (1 + g / 100)) : r2(num(l.rate));
-      let it = findItem(state, name);
+      let it = findItem(state, name) || (canon ? findItemLoose(state, name) : null);
+      if (it && it.name !== name) { l.desc = it.name; changed = true; } // look-alike name, code or barcode: use the one item master
       if (!it) {
         it = { id: 'i' + uid(), name, hsn: l.hsn || '', unit: l.unit || 'Nos', gst: g, saleRate: 0, purchaseRate: 0, openQty: 0 };
         state.items.push(it); changed = true;
@@ -1133,7 +1176,7 @@
   return {
     r2, num, uid, pad, STATES, stateName, GSTIN_RE, PAN_RE, GROUPS, GROUP_ORDER, isNominal, TYPE_LABEL, PREFIX,
     fyStartYear, fyRange, fyLabel, addDays, daysBetween, fyMonths, MONTHS,
-    itemKey, findItem, itemStock, itemMoves, syncItems, syncAll, defaultAccounts, defaultState, calcLines, calcExpense, isInterstate, buildInvoice, buildExpense,
+    itemKey, findItem, nameKey, ledgerClash, findItemLoose, dupVoucher, itemStock, itemMoves, syncItems, syncAll, defaultAccounts, defaultState, calcLines, calcExpense, isInterstate, buildInvoice, buildExpense,
     postingsOf, buildIndex, nameOf, openingOf, sumRange, balanceAt, ledger,
     allocMap, partyBills, ageing, autoAllocate, partyKind,
     stockOpening, stockClosing, pnl, priorProfit, openingDifference, balanceSheet, trialBalance,
