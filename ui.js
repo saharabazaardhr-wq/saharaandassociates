@@ -107,7 +107,7 @@
     const gst = E.gstSummary(S, sy);
     const months = E.fyMonths(sy).map((m) => ({ key: m.key, label: m.label, sales: 0, purch: 0 }));
     const mk = new Map(months.map((m) => [m.key, m]));
-    S.vouchers.forEach((v) => { const m = mk.get(v.date.slice(0, 7)); if (!m) return; if (v.type === 'sale') m.sales += v.taxable; else if (v.type === 'purchase') m.purch += v.taxable; });
+    S.vouchers.forEach((v) => { const m = mk.get(v.date.slice(0, 7)); if (!m) return; if (v.type === 'sale') m.sales += v.taxable; else if (v.type === 'cnote') m.sales -= v.taxable; else if (v.type === 'dnote') m.purch -= v.taxable; else if (v.type === 'purchase') m.purch += v.taxable; });
     A._stats = { idx, fy: sy, P, parties, receivable, payable, cashBank, gst, months, asOf, from, to };
     return A._stats;
   };
@@ -238,7 +238,8 @@
   function voucherParticulars(v) {
     const n = (k) => E.nameOf(A.idx, k);
     switch (v.type) {
-      case 'sale': case 'purchase': return A.partyName(v.partyId);
+      case 'sale': case 'purchase': case 'cnote': case 'dnote': return A.partyName(v.partyId);
+      case 'journal': return (v.entries || []).slice(0, 2).map((e) => n(e.acct)).join(', ') + ((v.entries || []).length > 2 ? ' …' : '');
       case 'receipt': return 'From ' + n(v.counter);
       case 'payment': return 'To ' + n(v.counter);
       case 'expense': return n(v.head) + (v.paidFrom && v.paidFrom[0] === 'p' ? ' · ' + n(v.paidFrom) : '');
@@ -249,10 +250,10 @@
   A.voucherParticulars = voucherParticulars;
 
   // ---------- Voucher lists ----------
-  const TYPE_BY_ROUTE = { sales: 'sale', purchases: 'purchase', receipts: 'receipt', payments: 'payment', expenses: 'expense', contra: 'contra' };
-  const LIST_TITLE = { sale: 'Sales', purchase: 'Purchases', receipt: 'Receipts', payment: 'Payments', expense: 'Expenses', contra: 'Contra' };
-  const NEW_LABEL = { sale: 'New sale invoice', purchase: 'New purchase bill', receipt: 'New receipt', payment: 'New payment', expense: 'New expense', contra: 'New contra entry' };
-  const LIST_SUB = { sale: 'Tax invoices raised to customers.', purchase: 'Bills received from suppliers, with input tax credit.', receipt: 'Money received from customers and others.', payment: 'Money paid to suppliers and others.', expense: 'Day-to-day business expenses.', contra: 'Cash deposits, withdrawals and bank-to-bank transfers.' };
+  const TYPE_BY_ROUTE = { sales: 'sale', purchases: 'purchase', receipts: 'receipt', payments: 'payment', expenses: 'expense', contra: 'contra', cnotes: 'cnote', dnotes: 'dnote', journals: 'journal' };
+  const LIST_TITLE = { sale: 'Sales', purchase: 'Purchases', receipt: 'Receipts', payment: 'Payments', expense: 'Expenses', contra: 'Contra', cnote: 'Credit Notes', dnote: 'Debit Notes', journal: 'Journal Vouchers' };
+  const NEW_LABEL = { sale: 'New sale invoice', purchase: 'New purchase bill', receipt: 'New receipt', payment: 'New payment', expense: 'New expense', contra: 'New contra entry', cnote: 'New credit note', dnote: 'New debit note', journal: 'New journal' };
+  const LIST_SUB = { cnote: 'Sales returns and price adjustments given to customers. Reduces sales and GST payable.', dnote: 'Purchase returns and adjustments sent to suppliers. Reduces purchases and input credit.', journal: 'Adjustment entries between any ledgers or parties.', sale: 'Tax invoices raised to customers.', purchase: 'Bills received from suppliers, with input tax credit.', receipt: 'Money received from customers and others.', payment: 'Money paid to suppliers and others.', expense: 'Day-to-day business expenses.', contra: 'Cash deposits, withdrawals and bank-to-bank transfers.' };
 
   function listVouchers(type) {
     const f = A.ui.flt[type] || (A.ui.flt[type] = { q: '', party: '', month: '', status: '' });
@@ -279,6 +280,8 @@
     else if (type === 'purchase') { head = '<th>Date</th><th>Our ref</th><th>Supplier bill</th><th>Supplier</th><th class="n">Taxable</th><th class="n">GST</th><th class="n">Total</th><th>Status</th><th></th>'; row = (v) => '<td>' + fdate(v.date) + '</td><td>' + viewBtn(v.id, v.no) + '</td><td>' + esc(v.refNo || '—') + '</td><td>' + partyLink(v.partyId) + '</td><td class="n">' + fmt(v.taxable) + '</td><td class="n">' + fmt(v.tax) + (v.itc === false ? ' <span class="muted" title="No input credit claimed">*</span>' : '') + '</td><td class="n b">' + fmt(v.total) + '</td><td>' + statusCell(v) + '</td><td>' + act(v) + '</td>'; }
     else if (type === 'receipt' || type === 'payment') { head = '<th>Date</th><th>Voucher no.</th><th>' + (type === 'receipt' ? 'Received from' : 'Paid to') + '</th><th>' + (type === 'receipt' ? 'Deposited in' : 'Paid from') + '</th><th>Reference</th><th class="n">TDS</th><th class="n">Amount</th><th></th>'; row = (v) => '<td>' + fdate(v.date) + '</td><td>' + viewBtn(v.id, v.no) + '</td><td>' + (v.counter[0] === 'p' ? partyLink(v.counter.slice(2)) : esc(E.nameOf(A.idx, v.counter))) + '</td><td>' + esc(E.nameOf(A.idx, v.mode)) + '</td><td>' + esc(v.refNo || '—') + '</td><td class="n">' + (num(v.tds) ? fmt(v.tds) : '—') + '</td><td class="n b">' + fmt(v.amount) + '</td><td>' + act(v) + '</td>'; }
     else if (type === 'expense') { head = '<th>Date</th><th>Voucher no.</th><th>Expense head</th><th>Paid via</th><th class="n">Amount</th><th class="n">GST</th><th class="n">Total</th><th>Status</th><th></th>'; row = (v) => '<td>' + fdate(v.date) + '</td><td>' + viewBtn(v.id, v.no) + '</td><td>' + esc(E.nameOf(A.idx, v.head)) + '</td><td>' + (v.paidFrom[0] === 'p' ? partyLink(v.paidFrom.slice(2)) : esc(E.nameOf(A.idx, v.paidFrom))) + '</td><td class="n">' + fmt(v.amount) + '</td><td class="n">' + fmt(v.tax) + '</td><td class="n b">' + fmt(v.total) + '</td><td>' + statusCell(v) + '</td><td>' + act(v) + '</td>'; }
+    else if (type === 'cnote' || type === 'dnote') { head = '<th>Date</th><th>Note no.</th><th>' + (type === 'cnote' ? 'Customer' : 'Supplier') + '</th><th>Against</th><th class="n">Taxable</th><th class="n">GST</th><th class="n">Total</th><th></th>'; row = (v) => '<td>' + fdate(v.date) + '</td><td>' + viewBtn(v.id, v.no) + '</td><td>' + partyLink(v.partyId) + '</td><td>' + esc(v.refNo || '—') + '</td><td class="n">' + fmt(v.taxable) + '</td><td class="n">' + fmt(v.tax) + '</td><td class="n b">' + fmt(v.total) + '</td><td>' + act(v) + '</td>'; }
+    else if (type === 'journal') { head = '<th>Date</th><th>Voucher no.</th><th>Particulars</th><th>Narration</th><th class="n">Amount</th><th></th>'; row = (v) => '<td>' + fdate(v.date) + '</td><td>' + viewBtn(v.id, v.no) + '</td><td>' + esc(voucherParticulars(v)) + '</td><td>' + esc(v.narration || '—') + '</td><td class="n b">' + fmt(E.voucherAmount(v)) + '</td><td>' + act(v) + '</td>'; }
     else { head = '<th>Date</th><th>Voucher no.</th><th>From</th><th>To</th><th>Reference</th><th class="n">Amount</th><th></th>'; row = (v) => '<td>' + fdate(v.date) + '</td><td>' + viewBtn(v.id, v.no) + '</td><td>' + esc(E.nameOf(A.idx, v.from)) + '</td><td>' + esc(E.nameOf(A.idx, v.to)) + '</td><td>' + esc(v.refNo || v.narration || '—') + '</td><td class="n b">' + fmt(v.amount) + '</td><td>' + act(v) + '</td>'; }
     const total = r2(vs.reduce((s, v) => s + E.voucherAmount(v), 0));
     if (!vs.length) return empty('No ' + LIST_TITLE[type].toLowerCase() + ' found for ' + fyTxt() + (f.q || f.party || f.month || f.status ? ' with these filters' : '') + '.');
@@ -287,11 +290,11 @@
 
   function pVoucherList(type) {
     const f = A.ui.flt[type] || (A.ui.flt[type] = { q: '', party: '', month: '', status: '' });
-    const partyType = type === 'sale' ? 'Customer' : type === 'purchase' ? 'Supplier' : null;
+    const partyType = type === 'sale' || type === 'cnote' ? 'Customer' : type === 'purchase' || type === 'dnote' ? 'Supplier' : null;
     const plist = A.S.parties.filter((p) => !partyType || p.type === partyType || p.type === 'Both').sort((a, b) => a.name.localeCompare(b.name));
     const hasStatus = type === 'sale' || type === 'purchase' || type === 'expense';
     const filters = '<div class="filters"><input type="search" id="f-q" data-f="q" data-t="' + type + '" placeholder="Search number, party or note" value="' + esc(f.q) + '" aria-label="Search">'
-      + (type !== 'contra' && type !== 'expense' ? '<select data-f="party" data-t="' + type + '" aria-label="Party"><option value="">All parties</option>' + opts(plist.map((p) => [p.id, p.name]), f.party) + '</select>' : '')
+      + (type !== 'contra' && type !== 'expense' && type !== 'journal' ? '<select data-f="party" data-t="' + type + '" aria-label="Party"><option value="">All parties</option>' + opts(plist.map((p) => [p.id, p.name]), f.party) + '</select>' : '')
       + '<select data-f="month" data-t="' + type + '" aria-label="Month"><option value="">All months</option>' + opts(E.fyMonths(A.ui.fy).map((m) => [m.key, m.label]), f.month) + '</select>'
       + (hasStatus ? '<select data-f="status" data-t="' + type + '" aria-label="Status"><option value="">Any status</option>' + opts([['open', 'Outstanding'], ['paid', 'Settled']], f.status) + '</select>' : '') + '</div>';
     return pageHead(LIST_TITLE[type], LIST_SUB[type] + ' · ' + fyTxt(), '<button type="button" class="btn pri" data-act="newV" data-t="' + type + '">＋ ' + NEW_LABEL[type] + '</button>' + (type === 'purchase' || type === 'expense' ? '<button type="button" class="btn" data-act="scanBill">📷 Scan bill</button>' : '')) + panel('', filters + '<div id="listArea">' + listVouchers(type) + '</div>');
@@ -327,7 +330,7 @@
   // ---------- Day book ----------
   A.pages.daybook = function () {
     const f = A.ui.flt.day || (A.ui.flt.day = { q: '', month: '' });
-    const chips = ['all', 'sale', 'purchase', 'receipt', 'payment', 'expense', 'contra'].map((t) => '<button type="button" class="seg ' + (A.ui.dayType === t ? 'on' : '') + '" data-act="dayType" data-t="' + t + '">' + (t === 'all' ? 'All' : E.TYPE_LABEL[t]) + '</button>').join('');
+    const chips = ['all', 'sale', 'purchase', 'receipt', 'payment', 'expense', 'contra', 'cnote', 'dnote', 'journal'].map((t) => '<button type="button" class="seg ' + (A.ui.dayType === t ? 'on' : '') + '" data-act="dayType" data-t="' + t + '">' + (t === 'all' ? 'All' : E.TYPE_LABEL[t]) + '</button>').join('');
     const filters = '<div class="filters"><input type="search" data-f="q" data-t="day" placeholder="Search number, party or note" value="' + esc(f.q) + '" aria-label="Search"><select data-f="month" data-t="day" aria-label="Month"><option value="">All months</option>' + opts(E.fyMonths(A.ui.fy).map((m) => [m.key, m.label]), f.month) + '</select></div><div class="segs">' + chips + '</div>';
     return pageHead('Day Book', 'Every voucher in date order · ' + fyTxt(), '') + panel('', filters + '<div id="listArea">' + dayList() + '</div>');
   };
@@ -655,7 +658,7 @@
   // ---------- shell & router ----------
   const NAV = [
     ['Overview', [['dashboard', 'Dashboard']]],
-    ['Transactions', [['sales', 'Sales'], ['purchases', 'Purchases'], ['po', 'Purchase Orders'], ['receipts', 'Receipts'], ['payments', 'Payments'], ['expenses', 'Expenses'], ['contra', 'Contra'], ['daybook', 'Day Book']]],
+    ['Transactions', [['sales', 'Sales'], ['purchases', 'Purchases'], ['po', 'Purchase Orders'], ['receipts', 'Receipts'], ['payments', 'Payments'], ['expenses', 'Expenses'], ['contra', 'Contra'], ['cnotes', 'Credit Notes'], ['dnotes', 'Debit Notes'], ['journals', 'Journal'], ['daybook', 'Day Book']]],
     ['Stock', [['items', 'Inventory']]],
     ['Parties', [['parties', 'Party Profiles'], ['ledger', 'Party Ledger'], ['debtors', 'Sundry Debtors'], ['creditors', 'Sundry Creditors']]],
     ['Statements', [['pnl', 'Profit & Loss'], ['balance-sheet', 'Balance Sheet'], ['trial-balance', 'Trial Balance']]],
@@ -668,6 +671,9 @@
     sales: '<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.2"/>',
     purchases: '<path d="M6 7h12l1 13H5L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/>',
     po: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/>',
+    cnotes: '<path d="M9 14l-4-4 4-4"/><path d="M5 10h9a5 5 0 0 1 0 10h-3"/>',
+    dnotes: '<path d="M15 14l4-4-4-4"/><path d="M19 10h-9a5 5 0 0 0 0 10h3"/>',
+    journals: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4z"/><path d="M9 9h6M9 13h6"/>',
     receipts: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8.5 12.5L12 16l3.5-3.5"/>',
     payments: '<circle cx="12" cy="12" r="9"/><path d="M12 16V8M8.5 11.5L12 8l3.5 3.5"/>',
     expenses: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 10h18M7 15h4"/>',

@@ -388,3 +388,4 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
   .phead h1 { font-size: 24px; }
 }
 @media (max-width: 640px) { .fy { padding: 7px 10px; min-width: 112px; } .top .btn.pri { padding: 8px 12px; } .drow.r2, .drow.r3 { grid-template-columns: minmax(0, 1fr); } .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .kpi { min-height: 136px; padding: 12px; } .kpi .kv2 { font-size: 21px; } }
+.chip.t-cnote { background: var(--bad-bg); color: var(--bad); } .chip.t-dnote { background: var(--good-bg); color: var(--good); } .chip.t-journal { background: var(--blue-bg); color: var(--blue); }

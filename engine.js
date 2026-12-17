@@ -54,6 +54,8 @@
       A('bank1', 'Bank Account', 'Bank Accounts'),
       A('sales', 'Sales', 'Sales Accounts', 1),
       A('purchase', 'Purchases', 'Purchase Accounts', 1),
+      A('sales_ret', 'Sales Returns', 'Sales Accounts', 1),
+      A('purch_ret', 'Purchase Returns', 'Purchase Accounts', 1),
       A('gst_out_cgst', 'Output CGST', 'Duties & Taxes', 1),
       A('gst_out_sgst', 'Output SGST', 'Duties & Taxes', 1),
       A('gst_out_igst', 'Output IGST', 'Duties & Taxes', 1),
@@ -201,8 +203,33 @@
       case 'contra':
         add(v.to, v.amount, 0); add(v.from, 0, v.amount);
         break;
+      case 'cnote': // credit note to a customer: reverses a sale
+        add('a:sales_ret', v.taxable, 0);
+        add('a:gst_out_cgst', v.cgst, 0); add('a:gst_out_sgst', v.sgst, 0); add('a:gst_out_igst', v.igst, 0);
+        add('p:' + v.partyId, 0, v.total);
+        if (v.roundOff > 0) add('a:round', v.roundOff, 0); else if (v.roundOff < 0) add('a:round', 0, -v.roundOff);
+        break;
+      case 'dnote': { // debit note to a supplier: reverses a purchase
+        const itc = v.itc !== false;
+        add('p:' + v.partyId, v.total, 0);
+        add('a:purch_ret', 0, num(v.taxable) + (itc ? 0 : num(v.tax)));
+        if (itc) { add('a:gst_in_cgst', 0, v.cgst); add('a:gst_in_sgst', 0, v.sgst); add('a:gst_in_igst', 0, v.igst); }
+        if (v.roundOff > 0) add('a:round', 0, v.roundOff); else if (v.roundOff < 0) add('a:round', -v.roundOff, 0);
+        break;
+      }
+      case 'journal':
+        (v.entries || []).forEach((e) => add(e.acct, num(e.dr), num(e.cr)));
+        break;
     }
     return P;
+  }
+
+  /** Adds system ledgers introduced after a company's books were first created. */
+  function ensureAccounts(state) {
+    let ch = false;
+    if (!Array.isArray(state.accounts)) state.accounts = [];
+    defaultAccounts().forEach((a) => { if (a.sys && !state.accounts.some((x) => x.id === a.id)) { state.accounts.push(a); ch = true; } });
+    return ch;
   }
 
   function buildIndex(state) {
@@ -286,6 +313,8 @@
       if (asOf && v.date > asOf) return;
       if (v.type === 'sale' && v.partyId === partyId) all.push({ ref: v.id, date: v.date, due: v.dueDate || v.date, no: v.no, amount: v.total, side: 'Dr', type: 'sale' });
       else if (v.type === 'purchase' && v.partyId === partyId) all.push({ ref: v.id, date: v.date, due: v.dueDate || v.date, no: v.refNo || v.no, amount: v.total, side: 'Cr', type: 'purchase' });
+      else if (v.type === 'cnote' && v.partyId === partyId) all.push({ ref: v.id, date: v.date, due: v.date, no: v.no + ' (credit note)', amount: v.total, side: 'Cr', type: 'cnote' });
+      else if (v.type === 'dnote' && v.partyId === partyId) all.push({ ref: v.id, date: v.date, due: v.date, no: v.no + ' (debit note)', amount: v.total, side: 'Dr', type: 'dnote' });
       else if (v.type === 'expense' && v.paidFrom === key) all.push({ ref: v.id, date: v.date, due: v.dueDate || v.date, no: v.refNo || v.no, amount: v.total, side: 'Cr', type: 'expense' });
     });
     const am = allocMap(state, asOf);
@@ -300,6 +329,7 @@
         const un = r2(settle - used);
         if (v.type === 'receipt') advCr += un; else advDr += un;
       }
+      else if (v.type === 'journal') (v.entries || []).forEach((e) => { if (e.acct === key) { advCr += num(e.cr); advDr += num(e.dr); } });
     });
     return { all, bills: all.filter((b) => b.out > 0.004), advCr: r2(advCr), advDr: r2(advDr) };
   }
@@ -462,6 +492,8 @@
       const m = byKey.get(v.date.slice(0, 7));
       if (!m) return;
       if (v.type === 'sale') { m.sTaxable += v.taxable; m.oC += v.cgst; m.oS += v.sgst; m.oI += v.igst; }
+      else if (v.type === 'cnote') { m.sTaxable -= v.taxable; m.oC -= v.cgst; m.oS -= v.sgst; m.oI -= v.igst; }
+      else if (v.type === 'dnote' && v.itc !== false) { m.pTaxable -= v.taxable; m.iC -= v.cgst; m.iS -= v.sgst; m.iI -= v.igst; }
       else if ((v.type === 'purchase' || v.type === 'expense') && v.itc !== false && v.tax > 0) {
         m.pTaxable += v.type === 'purchase' ? v.taxable : v.amount; m.iC += v.cgst; m.iS += v.sgst; m.iI += v.igst;
       }
@@ -476,11 +508,12 @@
     const { from, to } = fyRange(sy);
     const m = new Map();
     state.vouchers.forEach((v) => {
-      if (v.type !== type || v.date < from || v.date > to) return;
+      const sg = v.type === type ? 1 : (type === 'sale' && v.type === 'cnote') || (type === 'purchase' && v.type === 'dnote') ? -1 : 0;
+      if (!sg || v.date < from || v.date > to) return;
       (v.lines || []).forEach((l) => {
         const k = num(l.gst);
         const e = m.get(k) || { rate: k, taxable: 0, cgst: 0, sgst: 0, igst: 0 };
-        e.taxable += l.amount; e.cgst += l.cgst; e.sgst += l.sgst; e.igst += l.igst; m.set(k, e);
+        e.taxable += sg * l.amount; e.cgst += sg * l.cgst; e.sgst += sg * l.sgst; e.igst += sg * l.igst; m.set(k, e);
       });
     });
     return [...m.values()].sort((a, b) => a.rate - b.rate).map((e) => ({ rate: e.rate, taxable: r2(e.taxable), cgst: r2(e.cgst), sgst: r2(e.sgst), igst: r2(e.igst), tax: r2(e.cgst + e.sgst + e.igst) }));
@@ -490,19 +523,20 @@
     const { from, to } = fyRange(sy);
     const m = new Map();
     state.vouchers.forEach((v) => {
-      if (v.type !== 'sale' || v.date < from || v.date > to) return;
+      const sg = v.type === 'sale' ? 1 : v.type === 'cnote' ? -1 : 0, qsg = v.type === 'cnote' && v.stockEffect === false ? 0 : sg;
+      if (!sg || v.date < from || v.date > to) return;
       (v.lines || []).forEach((l) => {
         const k = (l.hsn || '—') + '|' + num(l.gst) + '|' + (l.unit || '');
         const e = m.get(k) || { hsn: l.hsn || '—', gst: num(l.gst), unit: l.unit || '', qty: 0, taxable: 0, tax: 0 };
-        e.qty += num(l.qty); e.taxable += l.amount; e.tax += l.cgst + l.sgst + l.igst; m.set(k, e);
+        e.qty += qsg * num(l.qty); e.taxable += sg * l.amount; e.tax += sg * (l.cgst + l.sgst + l.igst); m.set(k, e);
       });
     });
     return [...m.values()].map((e) => ({ hsn: e.hsn, gst: e.gst, unit: e.unit, qty: r2(e.qty), taxable: r2(e.taxable), tax: r2(e.tax) })).sort((a, b) => (a.hsn < b.hsn ? -1 : 1));
   }
 
   // ---------- misc ----------
-  const PREFIX = { sale: 'INV', purchase: 'PUR', receipt: 'RCT', payment: 'PAY', expense: 'EXP', contra: 'CNT' };
-  const TYPE_LABEL = { sale: 'Sales', purchase: 'Purchase', receipt: 'Receipt', payment: 'Payment', expense: 'Expense', contra: 'Contra' };
+  const PREFIX = { sale: 'INV', purchase: 'PUR', receipt: 'RCT', payment: 'PAY', expense: 'EXP', contra: 'CNT', cnote: 'CN', dnote: 'DN', journal: 'JV' };
+  const TYPE_LABEL = { sale: 'Sales', purchase: 'Purchase', receipt: 'Receipt', payment: 'Payment', expense: 'Expense', contra: 'Contra', cnote: 'Credit Note', dnote: 'Debit Note', journal: 'Journal' };
 
   function nextNo(state, type, date) {
     const sy = fyStartYear(date), { from, to } = fyRange(sy);
@@ -557,17 +591,23 @@
   }
 
   const settleOf = (v) => r2(num(v.amount) + num(v.tds));
-  const voucherAmount = (v) => (v.type === 'sale' || v.type === 'purchase' || v.type === 'expense' ? num(v.total) : num(v.amount));
+  const voucherAmount = (v) => (v.type === 'journal' ? r2((v.entries || []).reduce((s, e) => s + num(e.dr), 0)) : v.type === 'sale' || v.type === 'purchase' || v.type === 'expense' || v.type === 'cnote' || v.type === 'dnote' ? num(v.total) : num(v.amount));
 
   function validateVoucher(state, v) {
     const e = [];
     if (!/^\d{4}-\d{2}-\d{2}$/.test(v.date || '')) e.push('Enter a valid date.');
     if (!v.no) e.push('Voucher number is required.');
     else if (state.vouchers.some((x) => x.type === v.type && x.no === v.no && x.id !== v.id)) e.push('Voucher number ' + v.no + ' is already used. Change it.');
-    if (v.type === 'sale' || v.type === 'purchase') {
-      if (!v.partyId) e.push('Select a ' + (v.type === 'sale' ? 'customer' : 'supplier') + '.');
+    if (v.type === 'journal') {
+      const en = (v.entries || []).filter((x) => x.acct && (num(x.dr) || num(x.cr)));
+      if (en.length < 2) e.push('A journal needs at least two lines.');
+      const d = r2(en.reduce((s, x) => s + num(x.dr), 0)), c = r2(en.reduce((s, x) => s + num(x.cr), 0));
+      if (Math.abs(d - c) > 0.004) e.push('Debit (' + d + ') and credit (' + c + ') are not equal.');
+      if (en.some((x) => num(x.dr) && num(x.cr))) e.push('A line cannot have both debit and credit.');
+    } else if (v.type === 'sale' || v.type === 'purchase' || v.type === 'cnote' || v.type === 'dnote') {
+      if (!v.partyId) e.push('Select a ' + (v.type === 'sale' || v.type === 'cnote' ? 'customer' : 'supplier') + '.');
       if (!(v.lines || []).some((l) => num(l.qty) > 0 && num(l.rate) > 0)) e.push('Add at least one item with quantity and rate.');
-      if (v.total <= 0) e.push('Invoice total must be above zero.');
+      if (v.total <= 0) e.push((v.type === 'cnote' || v.type === 'dnote' ? 'Note' : 'Invoice') + ' total must be above zero.');
     } else if (v.type === 'receipt' || v.type === 'payment') {
       if (!v.counter) e.push('Select ' + (v.type === 'receipt' ? 'who paid you' : 'who you paid') + '.');
       if (!v.mode) e.push('Select cash or bank account.');
@@ -619,12 +659,13 @@
   const itemKey = (name) => String(name || '').trim().toLowerCase().replace(/\s+/g, ' ');
   const findItem = (state, name) => { const k = itemKey(name); return k ? (state.items || []).find((i) => itemKey(i.name) === k) : null; };
   /** Quantity movement per item: purchased, sold and stock in hand. exclude = voucher id to ignore (when editing). */
+  const STOCK_TYPES = ['sale', 'purchase', 'cnote', 'dnote'];
   function itemStock(state, exclude) {
     const m = new Map();
     (state.items || []).forEach((i) => m.set(itemKey(i.name), { open: num(i.openQty), inQty: 0, outQty: 0 }));
     (state.vouchers || []).forEach((v) => {
-      if (v.id === exclude || (v.type !== 'sale' && v.type !== 'purchase')) return;
-      (v.lines || []).forEach((l) => { const e = m.get(itemKey(l.desc)); if (!e) return; if (v.type === 'purchase') e.inQty += num(l.qty); else e.outQty += num(l.qty); });
+      if (v.id === exclude || !STOCK_TYPES.includes(v.type) || v.stockEffect === false) return;
+      (v.lines || []).forEach((l) => { const e = m.get(itemKey(l.desc)); if (!e) return; if (v.type === 'purchase' || v.type === 'cnote') e.inQty += num(l.qty); else e.outQty += num(l.qty); });
     });
     m.forEach((e) => { e.inQty = r2(e.inQty); e.outQty = r2(e.outQty); e.onHand = r2(e.open + e.inQty - e.outQty); });
     return m;
@@ -632,11 +673,11 @@
   /** Item-wise stock movements: opening, then every purchase (in) and sale (out) in date order with a running balance. */
   function itemMoves(state, name) {
     const key = itemKey(name), it = findItem(state, name); let bal = it ? num(it.openQty) : 0; const open = bal, rows = [];
-    (state.vouchers || []).filter((v) => v.type === 'sale' || v.type === 'purchase').slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.ts || 0) - (b.ts || 0))).forEach((v) => {
+    (state.vouchers || []).filter((v) => STOCK_TYPES.includes(v.type) && v.stockEffect !== false).slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.ts || 0) - (b.ts || 0))).forEach((v) => {
       (v.lines || []).forEach((l) => {
         if (itemKey(l.desc) !== key) return;
-        const q = num(l.qty), isIn = v.type === 'purchase'; bal = r2(bal + (isIn ? q : -q));
-        rows.push({ date: v.date, vid: v.id, type: v.type, no: isIn ? (v.refNo || v.no) : v.no, partyId: v.partyId, inQty: isIn ? q : 0, outQty: isIn ? 0 : q, bal });
+        const q = num(l.qty), isIn = v.type === 'purchase' || v.type === 'cnote'; bal = r2(bal + (isIn ? q : -q));
+        rows.push({ date: v.date, vid: v.id, type: v.type, no: v.type === 'purchase' ? (v.refNo || v.no) : v.no, partyId: v.partyId, inQty: isIn ? q : 0, outQty: isIn ? 0 : q, bal });
       });
     });
     return { open, rows, onHand: bal };
@@ -754,6 +795,6 @@
     postingsOf, buildIndex, nameOf, openingOf, sumRange, balanceAt, ledger,
     allocMap, partyBills, ageing, autoAllocate, partyKind,
     stockOpening, stockClosing, pnl, priorProfit, openingDifference, balanceSheet, trialBalance,
-    gstSummary, rateSummary, hsnSummary, nextNo, nextPoNo, buildPO, validatePO, poProgress, settleOf, voucherAmount, validateVoucher, numToWords, toCSV, sampleData,
+    ensureAccounts, gstSummary, rateSummary, hsnSummary, nextNo, nextPoNo, buildPO, validatePO, poProgress, settleOf, voucherAmount, validateVoucher, numToWords, toCSV, sampleData,
   };
 });

@@ -18,6 +18,14 @@ and that person needs a Supabase Auth user with the same e-mail. "Bina login" ke
 - Erase / Restore-from-file download a backup file first. Sample data can never hold bills: creating one asks to start your own books.
 - A signed-in server with no books starts empty (never sample data).
 
+## Credit notes, debit notes and journal vouchers
+
+- **Credit note** (sales return / price reduction given to a customer) reduces sales, output GST and the customer's balance. **Debit note** (purchase return to a supplier) reduces purchases, input credit and the supplier's balance. Both are created from the *New voucher* menu or the Credit Notes / Debit Notes pages.
+- Tick *Goods returned — update stock* when items physically come back (credit note) or go back (debit note). Untick it for pure rate or discount adjustments.
+- Notes appear as unallocated credit/debit in party ledgers and ageing, count against GST summaries (net of returns) and print/download as CREDIT NOTE / DEBIT NOTE.
+- **Journal voucher** posts balanced debit/credit lines to any ledgers or parties; the form refuses an unbalanced entry.
+- Two system ledgers, *Sales Returns* and *Purchase Returns*, are added automatically to existing books.
+
 ## Purchase orders
 
 Transactions > *Purchase Orders* (or ＋ New voucher > Purchase order). Orders are stored in their own `pos` collection, so they never touch accounts, stock or GST. Print / PDF go to the supplier. *Receive goods* opens a purchase bill pre-filled with the pending quantity; status (Open, Partly received, Received) follows from the bills raised against the order. Orders can be closed, cancelled or reopened.
