@@ -833,6 +833,8 @@
   A.H.partyT = (el) => { A.ui.partyT = el.dataset.t; A.render(); };
   A.H.dayType = (el) => { A.ui.dayType = el.dataset.t; A.render(); };
   A.H.taxTab = (el) => { A.ui.tax = el.dataset.t; A.render(); };
+  A.H.gstrCsv = (el) => { const m = A.gstMonth(), t = el.dataset.t; A.deliver('Sahara_' + (t === 'gstr1' ? 'GSTR1' : 'GSTR3B') + '_' + m + '.csv', E.toCSV(t === 'gstr1' ? E.gstr1Rows(A.S, m) : E.gstr3bRows(A.S, m))); };
+  A.H.gstrJson = () => { const m = A.gstMonth(); A.deliver('GSTR1_' + m.slice(5, 7) + m.slice(0, 4) + '.json', JSON.stringify(E.gstr1Json(A.S, m), null, 1)); };
   // ---------- Tally import handlers ----------
   A.tallyPreview = () => {
     const T = A.ui.tally, out = document.getElementById('tallyOut'); if (!T || !out) return;
@@ -922,6 +924,7 @@
     else if (k === 'ledKey') { A.ui.led.key = v; refreshList('ledger'); }
     else if (k === 'ledFrom') { A.ui.led.from = v; refreshList('ledger'); }
     else if (k === 'ledTo') { A.ui.led.to = v; refreshList('ledger'); }
+    else if (k === 'gstMonth') { A.ui.gstMonth = v; const tb = document.getElementById('taxBody'); if (tb) tb.innerHTML = A.taxBody(); }
     else if (k === 'closingStock') { if (e.type !== 'change') return; if (v === '') delete A.S.stock.closing[A.ui.fy]; else A.S.stock.closing[A.ui.fy] = r2(num(v)); A.saveMeta(); A.refresh(); }
     else if (t) { (A.ui.flt[t] || (A.ui.flt[t] = {}))[k] = v; refreshList(t); }
   };

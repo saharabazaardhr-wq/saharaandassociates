@@ -480,10 +480,10 @@
   };
 
   // ---------- Taxation ----------
-  const TAX_TABS = [['reg', 'Registration'], ['gst', 'GST summary'], ['sreg', 'Sales register'], ['preg', 'Purchase register'], ['hsn', 'Rates & HSN'], ['tds', 'TDS']];
+  const TAX_TABS = [['reg', 'Registration'], ['gst', 'GST summary'], ['gstr1', 'GSTR-1'], ['gstr3b', 'GSTR-3B'], ['sreg', 'Sales register'], ['preg', 'Purchase register'], ['hsn', 'Rates & HSN'], ['tds', 'TDS']];
   A.pages.taxation = function () {
     const tabs = '<div class="segs">' + TAX_TABS.map((t) => '<button type="button" class="seg ' + (A.ui.tax === t[0] ? 'on' : '') + '" data-act="taxTab" data-t="' + t[0] + '">' + t[1] + '</button>').join('') + '</div>';
-    return pageHead('Taxation', 'GST and TDS details · ' + fyTxt(), A.ui.tax === 'reg' ? '' : '<button type="button" class="btn" data-act="csv" data-k="tax-' + A.ui.tax + '">Download CSV</button>') + tabs + '<div id="taxBody">' + taxBody() + '</div>';
+    return pageHead('Taxation', 'GST and TDS details · ' + fyTxt(), A.ui.tax === 'reg' ? '' : A.ui.tax === 'gstr1' || A.ui.tax === 'gstr3b' ? '<button type="button" class="btn" data-act="gstrCsv" data-t="' + A.ui.tax + '">Download CSV</button>' + (A.ui.tax === 'gstr1' ? '<button type="button" class="btn" data-act="gstrJson">Download JSON</button>' : '') : '<button type="button" class="btn" data-act="csv" data-k="tax-' + A.ui.tax + '">Download CSV</button>') + tabs + '<div id="taxBody">' + taxBody() + '</div>';
   };
   function taxBody() {
     const S = A.S, sy = A.ui.fy, { from, to } = E.fyRange(sy), tab = A.ui.tax;
@@ -507,6 +507,7 @@
       return '<div class="tiles t4">' + tile('Output GST', '₹ ' + fmt(T.out), 'Collected on sales') + tile('Input tax credit', '₹ ' + fmt(T.inp), 'Paid on purchases and expenses') + tile(T.net >= 0 ? 'Net GST payable' : 'Net credit', '₹ ' + fmt(Math.abs(T.net)), 'Before credit set-off rules', T.net > 0 ? 'neg' : '') + tile('Sales (taxable)', '₹ ' + fmt(T.sTaxable), '') + '</div>'
         + panel('Month-wise GST (GSTR-3B view)', '<div class="scroll"><table class="tbl"><thead><tr><th rowspan="2">Month</th><th colspan="4" class="c">Outward supplies</th><th colspan="4" class="c">Input tax credit</th><th rowspan="2" class="n">Net payable</th></tr><tr><th class="n">Taxable</th><th class="n">CGST</th><th class="n">SGST</th><th class="n">IGST</th><th class="n">Taxable</th><th class="n">CGST</th><th class="n">SGST</th><th class="n">IGST</th></tr></thead><tbody>' + g.months.map((m) => rw(m)).join('') + '</tbody><tfoot>' + rw(T, 'grand') + '</tfoot></table></div><div class="note">IGST credit is used first against IGST, then CGST and SGST. This table shows simple output minus input; apply the set-off order when you file.</div>');
     }
+    if (tab === 'gstr1' || tab === 'gstr3b') return gstrBody(tab);
     if (tab === 'sreg' || tab === 'preg') {
       const type = tab === 'sreg' ? 'sale' : 'purchase';
       const vs = A.idx.vouchers.filter((v) => v.type === type && v.date >= from && v.date <= to);
@@ -528,6 +529,45 @@
     return '<div class="tiles t3">' + tile('TDS receivable', '₹ ' + fmt(E.balanceAt(A.idx, 'a:tds_rec', to)), 'Deducted by customers, claim in your return') + tile('TDS payable', '₹ ' + fmt(-E.balanceAt(A.idx, 'a:tds_pay', to)), 'Deducted by you, deposit with the government', '') + tile('TAN', S.tax.tan ? '<span class="mono">' + esc(S.tax.tan) + '</span>' : '<span class="muted">Not set</span>', '') + '</div>' + panel('TDS entries · ' + fyTxt() + ' (receivable ₹ ' + fmt(rec) + ' · payable ₹ ' + fmt(pay) + ')', tb);
   }
   A.taxBody = taxBody;
+  A.gstMonth = function () {
+    const ms = E.fyMonths(A.ui.fy).map((m) => m.key);
+    if (!A.ui.gstMonth || ms.indexOf(A.ui.gstMonth) < 0) { const t = today().slice(0, 7); A.ui.gstMonth = ms.indexOf(t) >= 0 ? t : ms[ms.length - 1]; }
+    return A.ui.gstMonth;
+  };
+  function gstrBody(tab) {
+    const S = A.S, month = A.gstMonth();
+    const pick = '<div class="filters"><select data-f="gstMonth" aria-label="Return month">' + opts(E.fyMonths(A.ui.fy).map((m) => [m.key, m.label]), month) + '</select><span class="muted">Return period · figures come straight from your vouchers</span></div>';
+    const noGstin = !S.tax.gstin ? '<div class="note" style="margin-bottom:10px"><b>Firm ka GSTIN bhara nahi hai.</b> Registration tab mein daalo, tabhi JSON/return mein chalega.</div>' : '';
+    const n = (x) => '<td class="n">' + fmt(x) + '</td>';
+    const th = (a) => '<thead><tr>' + a.map((h, i) => '<th' + (h[0] === '#' ? ' class="n"' : '') + '>' + h.replace(/^#/, '') + '</th>').join('') + '</tr></thead>';
+    const tbl = (head, rows) => rows ? '<div class="scroll"><table class="tbl compact">' + th(head) + '<tbody>' + rows + '</tbody></table></div>' : empty('Nothing in this table for the month.');
+    if (tab === 'gstr1') {
+      const g = E.gstr1(S, month), T = g.totals;
+      const invRows = (arr, ctin, note) => arr.map((x) => x.itms.map((i, k) => '<tr>' + (ctin ? '<td class="mono">' + esc(x.gstin) + '</td>' : '') + '<td>' + (k ? '' : esc(x.party)) + '</td><td>' + (k ? '' : viewBtn(A.S.vouchers.find((v) => v.no === x.no && (v.type === 'sale' || v.type === 'cnote')) ? A.S.vouchers.find((v) => v.no === x.no && (v.type === 'sale' || v.type === 'cnote')).id : '', x.no)) + '</td><td>' + (k ? '' : fdate(x.date)) + '</td>' + (k ? '<td></td>' : n(x.val)) + '<td>' + esc(x.pos) + '</td><td class="n">' + i.rt + '%</td>' + n(i.txval) + n(i.iamt) + n(i.camt) + n(i.samt) + (note ? '<td>' + (k ? '' : esc(x.ref || '—')) + '</td>' : '') + '</tr>').join('')).join('');
+      const H = (ctin, note, w) => [].concat(ctin ? ['GSTIN'] : [], ['Party', w, 'Date', '#Value', 'POS', '#Rate', '#Taxable', '#IGST', '#CGST', '#SGST'], note ? ['Against'] : []);
+      const tiles = '<div class="tiles t4">' + tile('B2B invoices', String(T.b2b.n), '₹ ' + fmt(T.b2b.txval) + ' taxable') + tile('B2C large / small', T.b2cl.n + ' / ' + g.b2cs.length, '₹ ' + fmt(T.b2cl.txval + T.b2cs.txval) + ' taxable') + tile('Credit notes', String(T.cdnr.n), '₹ ' + fmt(T.cdnr.txval) + ' taxable') + tile('Tax in return', '₹ ' + fmt(T.b2b.tax + T.b2cl.tax + T.b2cs.tax - T.cdnr.tax), 'Net of credit notes') + '</div>';
+      const warn = g.warnings.length ? '<div class="note" style="margin-bottom:10px"><b>Check before filing:</b><br>' + g.warnings.slice(0, 8).map(esc).join('<br>') + (g.warnings.length > 8 ? '<br>… and ' + (g.warnings.length - 8) + ' more' : '') + '</div>' : '';
+      return pick + noGstin + warn + tiles
+        + panel('B2B invoices · table 4', tbl(H(true, false, 'Invoice'), invRows(g.b2b, true, false)))
+        + panel('B2C large · table 5 (inter-state, above ₹2.5 lakh)', tbl(H(false, false, 'Invoice'), invRows(g.b2cl, false, false)))
+        + panel('B2C small · table 7 (state-wise, net of credit notes)', tbl(['Supply', 'POS', '#Rate', '#Taxable', '#IGST', '#CGST', '#SGST'], g.b2cs.map((x) => '<tr><td>' + x.sply + '</td><td>' + esc(x.pos) + ' ' + esc(E.stateName(x.pos)) + '</td><td class="n">' + x.rt + '%</td>' + n(x.txval) + n(x.iamt) + n(x.camt) + n(x.samt) + '</tr>').join('')))
+        + panel('Credit notes · table 9B', tbl(H(true, true, 'Note'), invRows(g.cdnr, true, true) + invRows(g.cdnur, false, true).replace(/<tr>/g, '<tr>' + '<td></td>'))) 
+        + panel('Nil rated / exempt · table 8', tbl(['Description', '#Taxable value'], g.nil.map((x) => '<tr><td>' + esc(x.label) + '</td>' + n(x.txval) + '</tr>').join('')))
+        + panel('HSN summary · table 12', tbl(['HSN/SAC', 'UQC', '#Qty', '#Rate', '#Total value', '#Taxable', '#IGST', '#CGST', '#SGST'], g.hsn.map((h) => '<tr><td class="mono">' + esc(h.hsn) + '</td><td>' + esc(h.uqc) + '</td><td class="n">' + h.qty + '</td><td class="n">' + h.rt + '%</td>' + n(h.val) + n(h.txval) + n(h.iamt) + n(h.camt) + n(h.samt) + '</tr>').join('')))
+        + panel('Documents issued · table 13', tbl(['Document', 'From', 'To', '#Total', '#Cancelled'], g.docs.map((x) => '<tr><td>' + esc(x.name) + '</td><td>' + esc(x.from) + '</td><td>' + esc(x.to) + '</td><td class="n">' + x.total + '</td><td class="n">' + x.cancelled + '</td></tr>').join('')))
+        + '<div class="note">JSON follows the GST portal offline-tool layout. Import it there, check the totals against this page, then upload. Credit-note links to the original invoice use the “Against” text you typed.</div>';
+    }
+    const t = E.gstr3b(S, month);
+    const row4 = (l, a) => '<tr><td>' + l + '</td>' + a.map(n).join('') + '</tr>';
+    const neg = t.negative ? '<div class="note" style="margin-bottom:10px">Credit notes are larger than sales (or debit notes larger than purchases) this month, so a line shows a negative amount. Adjust it in the portal as per its rules.</div>' : '';
+    const tiles = '<div class="tiles t4">' + tile('Output tax', '₹ ' + fmt(t.liab.i + t.liab.c + t.liab.s), 'On ₹ ' + fmt(t.out.txval) + ' taxable') + tile('ITC available', '₹ ' + fmt(t.itc.iamt + t.itc.camt + t.itc.samt + t.open.i + t.open.c + t.open.s), 'This month + carried forward') + tile('Pay in cash', '₹ ' + fmt(t.cashTotal), 'After ITC set-off', t.cashTotal > 0 ? 'neg' : '') + tile('ITC carried forward', '₹ ' + fmt(t.carry.i + t.carry.c + t.carry.s), 'For next month') + '</div>';
+    return pick + noGstin + neg + tiles
+      + panel('3.1 Outward supplies', tbl(['Nature', '#Taxable value', '#IGST', '#CGST', '#SGST'], row4('(a) Taxable (net of credit notes)', [t.out.txval, t.out.iamt, t.out.camt, t.out.samt]) + row4('(c) Nil rated / exempt', [t.nil.txval, 0, 0, 0])))
+      + panel('3.2 Inter-state supplies to unregistered persons', tbl(['Place of supply', '#Taxable value', '#IGST'], t.inter.map((x) => '<tr><td>' + esc(x.pos) + ' ' + esc(E.stateName(x.pos)) + '</td>' + n(x.txval) + n(x.iamt) + '</tr>').join('')))
+      + panel('4 Eligible ITC', tbl(['Detail', '#Taxable value', '#IGST', '#CGST', '#SGST'], row4('(A)(5) All other ITC (net of debit notes)', [t.itc.txval, t.itc.iamt, t.itc.camt, t.itc.samt]) + row4('Brought forward from earlier months', [0, t.open.i, t.open.c, t.open.s]) + row4('(B)(2) Credit not claimed (blocked)', [t.inelig.txval, t.inelig.iamt, t.inelig.camt, t.inelig.samt])))
+      + panel('6.1 Payment of tax', tbl(['Detail', '#IGST', '#CGST', '#SGST', '#Total'], row4('Tax payable', [t.liab.i, t.liab.c, t.liab.s, t.liab.i + t.liab.c + t.liab.s]) + row4('Paid through IGST credit', [t.used.ii, t.used.ic, t.used.is, t.used.ii + t.used.ic + t.used.is]) + row4('Paid through CGST credit', [t.used.ci, t.used.cc, 0, t.used.ci + t.used.cc]) + row4('Paid through SGST credit', [t.used.si, 0, t.used.ss, t.used.si + t.used.ss]) + '<tr class="g"><td><b>Payable in cash</b></td>' + [t.cash.i, t.cash.c, t.cash.s, t.cashTotal].map((x) => '<td class="n b">' + fmt(x) + '</td>').join('') + '</tr>' + row4('ITC carried forward', [t.carry.i, t.carry.c, t.carry.s, t.carry.i + t.carry.c + t.carry.s])))
+      + '<div class="note">Credit is carried forward only from earlier months of this financial year; opening credit from last year’s return is not included. Interest, late fee and RCM are not calculated. Use this as a working sheet and confirm on the portal.</div>';
+  }
 
   // ---------- Company profile ----------
   A.pages.company = function () {

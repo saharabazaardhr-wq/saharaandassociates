@@ -26,6 +26,10 @@ and that person needs a Supabase Auth user with the same e-mail. "Bina login" ke
 - **Journal voucher** posts balanced debit/credit lines to any ledgers or parties; the form refuses an unbalanced entry.
 - Two system ledgers, *Sales Returns* and *Purchase Returns*, are added automatically to existing books.
 
+## GSTR-1 and GSTR-3B
+
+Taxation → **GSTR-1** / **GSTR-3B** (pick the month). GSTR-1 shows B2B, B2C large, B2C small (state-wise, net of credit notes), credit notes (registered/unregistered), nil-rated, HSN summary and documents issued, with warnings for missing HSN or party state. Download as CSV, or as JSON in the GST offline-tool layout. GSTR-3B shows 3.1, 3.2, ITC, and the 6.1 set-off (IGST/CGST/SGST rules) with carry-forward from earlier months of the same year. Opening credit from the previous year, interest, late fee and RCM are not calculated: treat the output as a working sheet and verify on the portal.
+
 ## Purchase orders
 
 Transactions > *Purchase Orders* (or ＋ New voucher > Purchase order). Orders are stored in their own `pos` collection, so they never touch accounts, stock or GST. Print / PDF go to the supplier. *Receive goods* opens a purchase bill pre-filled with the pending quantity; status (Open, Partly received, Received) follows from the bills raised against the order. Orders can be closed, cancelled or reopened.

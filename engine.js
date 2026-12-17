@@ -534,6 +534,180 @@
     return [...m.values()].map((e) => ({ hsn: e.hsn, gst: e.gst, unit: e.unit, qty: r2(e.qty), taxable: r2(e.taxable), tax: r2(e.tax) })).sort((a, b) => (a.hsn < b.hsn ? -1 : 1));
   }
 
+  // ---------- GSTR-1 / GSTR-3B ----------
+  const UQC = { Nos: 'NOS', Pcs: 'PCS', Kg: 'KGS', MT: 'MTS', Ltr: 'LTR', Mtr: 'MTR', Box: 'BOX', Set: 'SET', Pair: 'PAR', Hrs: 'OTH', Job: 'OTH' };
+  const uqcOf = (u) => (UQC[u] ? UQC[u] + '-' + String(u).toUpperCase() : 'OTH-OTHERS');
+  const isGstin = (g) => !!g && GSTIN_RE.test(String(g).toUpperCase());
+
+  /** Month (YYYY-MM) of outward-supply data in the shape of GSTR-1. */
+  function gstr1(state, month) {
+    const from = month + '-01', to = month + '-31', co = state.company || {}, own = state.tax && state.tax.gstin ? state.tax.gstin.slice(0, 2) : co.stateCode || '';
+    const P = (id) => (state.parties || []).find((x) => x.id === id) || {};
+    const out = { month, b2b: [], b2cl: [], b2cs: [], cdnr: [], cdnur: [], nil: [], hsn: [], docs: [], warnings: [] };
+    const bs = new Map(), nilm = new Map(), hs = new Map();
+    const rows = [];
+    const inM = (v) => v.date >= from && v.date <= to;
+    const vouchers = (state.vouchers || []).filter((v) => (v.type === 'sale' || v.type === 'cnote') && inM(v)).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.no < b.no ? -1 : 1));
+    const byRate = (v) => {
+      const m = new Map();
+      (v.lines || []).forEach((l) => { const k = num(l.gst), e = m.get(k) || { rt: k, txval: 0, iamt: 0, camt: 0, samt: 0 }; e.txval += l.amount; e.iamt += l.igst; e.camt += l.cgst; e.samt += l.sgst; m.set(k, e); });
+      return [...m.values()].map((e) => ({ rt: e.rt, txval: r2(e.txval), iamt: r2(e.iamt), camt: r2(e.camt), samt: r2(e.samt) })).sort((a, b) => a.rt - b.rt);
+    };
+    vouchers.forEach((v) => {
+      const p = P(v.partyId), reg = isGstin(p.gstin), pos = p.stateCode || (p.gstin ? p.gstin.slice(0, 2) : '') || own, inter = !!v.interstate, note = v.type === 'cnote', sg = note ? -1 : 1;
+      const itmsAll = byRate(v), itms = itmsAll.filter((it) => it.rt > 0), val = r2(v.total); // rate 0 lines go to the nil-rated table, not B2B/B2C
+      const base = { no: v.no, date: v.date, party: p.name || '(deleted party)', gstin: reg ? String(p.gstin).toUpperCase() : '', pos, val, itms, inter, ref: v.refNo || '' };
+      if (!pos) out.warnings.push((note ? 'Credit note ' : 'Invoice ') + v.no + ': place of supply (party state) is missing.');
+      if (p.gstin && !reg) out.warnings.push((note ? 'Credit note ' : 'Invoice ') + v.no + ': GSTIN of ' + (p.name || 'party') + ' looks invalid, treated as unregistered.');
+      if (!itms.length) { /* only nil-rated lines: reported in table 8 */ }
+      else if (note) {
+        if (reg) out.cdnr.push(base);
+        else if (inter && val > 250000) out.cdnur.push(Object.assign(base, { typ: 'B2CL' }));
+        // other unregistered credit notes are netted off in B2CS below
+      } else if (reg) out.b2b.push(base);
+      else if (inter && val > 250000) out.b2cl.push(base);
+      if (itms.length && !reg && !(inter && val > 250000)) {
+        itms.forEach((it) => {
+          const k = (inter ? 'INTER' : 'INTRA') + '|' + pos + '|' + it.rt, e = bs.get(k) || { sply: inter ? 'INTER' : 'INTRA', pos, rt: it.rt, txval: 0, iamt: 0, camt: 0, samt: 0 };
+          e.txval += sg * it.txval; e.iamt += sg * it.iamt; e.camt += sg * it.camt; e.samt += sg * it.samt; bs.set(k, e);
+        });
+      }
+      // nil rated / exempt (rate 0), by registered/unregistered and inter/intra
+      itmsAll.filter((it) => it.rt === 0).forEach((it) => {
+        const k = (inter ? 'Inter' : 'Intra') + '|' + (reg ? 'R' : 'U'), e = nilm.get(k) || { inter, reg, txval: 0 }; e.txval += sg * it.txval; nilm.set(k, e);
+      });
+      (v.lines || []).forEach((l) => {
+        const key = (l.hsn || '—') + '|' + num(l.gst) + '|' + (l.unit || ''), e = hs.get(key) || { hsn: l.hsn || '', desc: '', unit: l.unit || 'Nos', rt: num(l.gst), qty: 0, txval: 0, iamt: 0, camt: 0, samt: 0 };
+        const q = note && v.stockEffect === false ? 0 : sg * num(l.qty);
+        e.qty += q; e.txval += sg * l.amount; e.iamt += sg * l.igst; e.camt += sg * l.cgst; e.samt += sg * l.sgst; hs.set(key, e);
+        if (!l.hsn) out.warnings.push((note ? 'Credit note ' : 'Invoice ') + v.no + ': item "' + l.desc + '" has no HSN/SAC.');
+      });
+    });
+    out.b2cs = [...bs.values()].map((e) => ({ sply: e.sply, pos: e.pos, rt: e.rt, txval: r2(e.txval), iamt: r2(e.iamt), camt: r2(e.camt), samt: r2(e.samt) })).filter((e) => e.txval || e.iamt || e.camt || e.samt).sort((a, b) => (a.pos + a.rt < b.pos + b.rt ? -1 : 1));
+    out.nil = [...nilm.values()].map((e) => ({ label: (e.inter ? 'Inter-state' : 'Intra-state') + ' supplies to ' + (e.reg ? 'registered' : 'unregistered') + ' persons', txval: r2(e.txval) })).filter((e) => e.txval);
+    out.hsn = [...hs.values()].map((e) => ({ hsn: e.hsn || '—', unit: e.unit, uqc: uqcOf(e.unit), rt: e.rt, qty: r2(e.qty), txval: r2(e.txval), iamt: r2(e.iamt), camt: r2(e.camt), samt: r2(e.samt), val: r2(e.txval + e.iamt + e.camt + e.samt) })).sort((a, b) => (a.hsn < b.hsn ? -1 : a.hsn > b.hsn ? 1 : a.rt - b.rt));
+    // documents issued
+    const series = (type) => {
+      const vs = (state.vouchers || []).filter((v) => v.type === type && inM(v)).sort((a, b) => (a.no < b.no ? -1 : 1));
+      return vs.length ? { from: vs[0].no, to: vs[vs.length - 1].no, total: vs.length, cancelled: 0 } : null;
+    };
+    const di = series('sale'), dc = series('cnote');
+    if (di) out.docs.push(Object.assign({ name: 'Invoices for outward supply' }, di));
+    if (dc) out.docs.push(Object.assign({ name: 'Credit notes' }, dc));
+    const sum = (arr, k) => r2(arr.reduce((t, x) => t + x[k], 0));
+    const all = (a) => a.reduce((t, x) => t + x.itms.reduce((u, i) => u + i.txval, 0), 0);
+    out.totals = {
+      b2b: { n: out.b2b.length, txval: r2(all(out.b2b)), tax: r2(out.b2b.reduce((t, x) => t + x.itms.reduce((u, i) => u + i.iamt + i.camt + i.samt, 0), 0)) },
+      b2cl: { n: out.b2cl.length, txval: r2(all(out.b2cl)), tax: r2(out.b2cl.reduce((t, x) => t + x.itms.reduce((u, i) => u + i.iamt + i.camt + i.samt, 0), 0)) },
+      b2cs: { n: out.b2cs.length, txval: sum(out.b2cs, 'txval'), tax: r2(sum(out.b2cs, 'iamt') + sum(out.b2cs, 'camt') + sum(out.b2cs, 'samt')) },
+      cdnr: { n: out.cdnr.length + out.cdnur.length, txval: r2(-(all(out.cdnr) + all(out.cdnur))), tax: r2(-(out.cdnr.concat(out.cdnur).reduce((t, x) => t + x.itms.reduce((u, i) => u + i.iamt + i.camt + i.samt, 0), 0))) },
+    };
+    return out;
+  }
+
+  /** GSTR-1 as the JSON understood by the GST portal's offline tool (verify before upload). */
+  function gstr1Json(state, month) {
+    const g = gstr1(state, month), gstin = (state.tax && state.tax.gstin) || '', d = (iso) => iso.slice(8, 10) + '-' + iso.slice(5, 7) + '-' + iso.slice(0, 4);
+    const itm = (its) => its.map((i, n) => ({ num: n + 1, itm_det: { txval: i.txval, rt: i.rt, iamt: i.iamt, camt: i.camt, samt: i.samt, csamt: 0 } }));
+    const grp = (arr, key) => { const m = new Map(); arr.forEach((x) => { if (!m.has(x[key])) m.set(x[key], []); m.get(x[key]).push(x); }); return m; };
+    const j = { gstin, fp: month.slice(5, 7) + month.slice(0, 4), version: 'GST3.0.4', hash: 'hash', gt: 0, cur_gt: 0 };
+    if (g.b2b.length) j.b2b = [...grp(g.b2b, 'gstin')].map(([ctin, a]) => ({ ctin, inv: a.map((x) => ({ inum: x.no, idt: d(x.date), val: x.val, pos: x.pos, rchrg: 'N', inv_typ: 'R', itms: itm(x.itms) })) }));
+    if (g.b2cl.length) j.b2cl = [...grp(g.b2cl, 'pos')].map(([pos, a]) => ({ pos, inv: a.map((x) => ({ inum: x.no, idt: d(x.date), val: x.val, itms: itm(x.itms) })) }));
+    if (g.b2cs.length) j.b2cs = g.b2cs.map((x) => ({ sply_ty: x.sply, pos: x.pos, typ: 'OE', rt: x.rt, txval: x.txval, iamt: x.iamt, camt: x.camt, samt: x.samt, csamt: 0 }));
+    if (g.cdnr.length) j.cdnr = [...grp(g.cdnr, 'gstin')].map(([ctin, a]) => ({ ctin, nt: a.map((x) => ({ ntty: 'C', nt_num: x.no, nt_dt: d(x.date), val: x.val, pos: x.pos, rchrg: 'N', inv_typ: 'R', itms: itm(x.itms) })) }));
+    if (g.cdnur.length) j.cdnur = g.cdnur.map((x) => ({ typ: 'B2CL', ntty: 'C', nt_num: x.no, nt_dt: d(x.date), val: x.val, pos: x.pos, itms: itm(x.itms) }));
+    if (g.hsn.length) j.hsn = { data: g.hsn.map((h, n) => ({ num: n + 1, hsn_sc: h.hsn === '—' ? '' : h.hsn, desc: '', uqc: h.uqc.split('-')[0], qty: h.qty, val: h.val, txval: h.txval, iamt: h.iamt, camt: h.camt, samt: h.samt, csamt: 0, rt: h.rt })) };
+    if (g.docs.length) j.doc_issue = { doc_det: g.docs.map((x, n) => ({ doc_num: x.name === 'Credit notes' ? 5 : 1, doc_typ: x.name, docs: [{ num: 1, from: x.from, to: x.to, totnum: x.total, cancel: x.cancelled, net_issue: x.total - x.cancelled }] })) };
+    return j;
+  }
+
+  /** GSTR-3B figures for one month, carrying unused input credit forward from earlier months of the same year. */
+  function gstr3b(state, month) {
+    const y = +month.slice(0, 4), m = +month.slice(5, 7), sy = m >= 4 ? y : y - 1;
+    const keys = fyMonths(sy).map((x) => x.key).filter((k) => k <= month);
+    const empty = () => ({ txval: 0, iamt: 0, camt: 0, samt: 0 });
+    const add = (t, a, sg) => { t.txval += sg * a.txval; t.iamt += sg * a.iamt; t.camt += sg * a.camt; t.samt += sg * a.samt; };
+    let carry = { i: 0, c: 0, s: 0 }, res = null;
+    keys.forEach((key) => {
+      const from = key + '-01', to = key + '-31', P = (id) => (state.parties || []).find((x) => x.id === id) || {};
+      const out = empty(), nil = { txval: 0 }, inter = new Map(), itc = empty(), inelig = empty(), nonGst = { txval: 0 };
+      (state.vouchers || []).forEach((v) => {
+        if (v.date < from || v.date > to) return;
+        const sgS = v.type === 'sale' ? 1 : v.type === 'cnote' ? -1 : 0;
+        if (sgS) {
+          const p = P(v.partyId), reg = isGstin(p.gstin);
+          (v.lines || []).forEach((l) => {
+            const a = { txval: l.amount, iamt: l.igst, camt: l.cgst, samt: l.sgst };
+            if (num(l.gst) === 0) nil.txval += sgS * l.amount; else add(out, a, sgS);
+            if (v.interstate && !reg && num(l.gst) > 0) { const k = p.stateCode || '', e = inter.get(k) || empty(); add(e, a, sgS); inter.set(k, e); }
+          });
+          return;
+        }
+        const sgP = v.type === 'purchase' || v.type === 'expense' ? 1 : v.type === 'dnote' ? -1 : 0;
+        if (!sgP) return;
+        const a = v.type === 'expense' ? { txval: v.amount, iamt: v.igst || 0, camt: v.cgst || 0, samt: v.sgst || 0 } : { txval: v.taxable, iamt: v.igst, camt: v.cgst, samt: v.sgst };
+        if (!(v.tax > 0)) return;
+        if (v.itc !== false) add(itc, a, sgP); else add(inelig, a, sgP);
+      });
+      const open = { i: carry.i, c: carry.c, s: carry.s };
+      // set-off: IGST credit -> IGST, CGST, SGST ; CGST credit -> CGST, IGST ; SGST credit -> SGST, IGST
+      const avail = { i: itc.iamt + open.i, c: itc.camt + open.c, s: itc.samt + open.s }, liab = { i: out.iamt, c: out.camt, s: out.samt };
+      const used = { ii: 0, ic: 0, is: 0, cc: 0, ci: 0, ss: 0, si: 0 }, take = (have, need) => Math.max(0, Math.min(have, need));
+      used.ii = take(avail.i, liab.i); avail.i -= used.ii; liab.i -= used.ii;
+      used.ic = take(avail.i, liab.c); avail.i -= used.ic; liab.c -= used.ic;
+      used.is = take(avail.i, liab.s); avail.i -= used.is; liab.s -= used.is;
+      used.cc = take(avail.c, liab.c); avail.c -= used.cc; liab.c -= used.cc;
+      used.ci = take(avail.c, liab.i); avail.c -= used.ci; liab.i -= used.ci;
+      used.ss = take(avail.s, liab.s); avail.s -= used.ss; liab.s -= used.ss;
+      used.si = take(avail.s, liab.i); avail.s -= used.si; liab.i -= used.si;
+      carry = { i: Math.max(0, r2(avail.i)), c: Math.max(0, r2(avail.c)), s: Math.max(0, r2(avail.s)) };
+      res = { month: key, out, nil, inter, itc, inelig, open, used, cash: { i: r2(liab.i), c: r2(liab.c), s: r2(liab.s) }, carry, liab: { i: out.iamt, c: out.camt, s: out.samt }, negative: [out.iamt, out.camt, out.samt, itc.iamt, itc.camt, itc.samt].some((x) => x < -0.004) };
+    });
+    ['out', 'itc', 'inelig'].forEach((k) => { Object.keys(res[k]).forEach((f) => { res[k][f] = r2(res[k][f]); }); });
+    res.nil.txval = r2(res.nil.txval);
+    res.inter = [...res.inter].map(([k, e]) => ({ pos: k, txval: r2(e.txval), iamt: r2(e.iamt) })).filter((e) => e.txval || e.iamt);
+    Object.keys(res.used).forEach((k) => { res.used[k] = r2(res.used[k]); });
+    res.cashTotal = r2(res.cash.i + res.cash.c + res.cash.s);
+    return res;
+  }
+
+  /** Flat rows of GSTR-1 (all tables one under another) for CSV. */
+  function gstr1Rows(state, month) {
+    const g = gstr1(state, month), f = (n) => r2(n).toFixed(2), rows = [];
+    const sec = (t, head) => { if (rows.length) rows.push([]); rows.push([t]); rows.push(head); };
+    const inv = (arr, withCtin, note) => arr.forEach((x) => x.itms.forEach((i) => rows.push([].concat(withCtin ? [x.gstin, x.party] : [x.party], [x.no, x.date, f(x.val), x.pos, i.rt, f(i.txval), f(i.iamt), f(i.camt), f(i.samt)], note ? [x.ref] : []))));
+    rows.push(['GSTR-1 working', month, 'Generated from Sahara & Associates']);
+    sec('4A/4B  B2B invoices (registered customers)', ['GSTIN', 'Customer', 'Invoice no', 'Date', 'Invoice value', 'Place of supply', 'Rate %', 'Taxable', 'IGST', 'CGST', 'SGST']); inv(g.b2b, true);
+    sec('5  B2C Large (inter-state, unregistered, above 2.5 lakh)', ['Customer', 'Invoice no', 'Date', 'Invoice value', 'Place of supply', 'Rate %', 'Taxable', 'IGST', 'CGST', 'SGST']); inv(g.b2cl, false);
+    sec('7  B2C Small (net of credit notes)', ['Supply', 'Place of supply', 'Rate %', 'Taxable', 'IGST', 'CGST', 'SGST']); g.b2cs.forEach((x) => rows.push([x.sply, x.pos, x.rt, f(x.txval), f(x.iamt), f(x.camt), f(x.samt)]));
+    sec('9B  Credit notes - registered', ['GSTIN', 'Customer', 'Note no', 'Date', 'Note value', 'Place of supply', 'Rate %', 'Taxable', 'IGST', 'CGST', 'SGST', 'Against']); inv(g.cdnr, true, true);
+    sec('9B  Credit notes - unregistered (B2CL)', ['Customer', 'Note no', 'Date', 'Note value', 'Place of supply', 'Rate %', 'Taxable', 'IGST', 'CGST', 'SGST', 'Against']); inv(g.cdnur, false, true);
+    sec('8  Nil rated / exempt supplies', ['Description', 'Taxable value']); g.nil.forEach((x) => rows.push([x.label, f(x.txval)]));
+    sec('12  HSN summary', ['HSN/SAC', 'UQC', 'Quantity', 'Rate %', 'Total value', 'Taxable', 'IGST', 'CGST', 'SGST']); g.hsn.forEach((h) => rows.push([h.hsn, h.uqc, h.qty, h.rt, f(h.val), f(h.txval), f(h.iamt), f(h.camt), f(h.samt)]));
+    sec('13  Documents issued', ['Document', 'From', 'To', 'Total', 'Cancelled']); g.docs.forEach((x) => rows.push([x.name, x.from, x.to, x.total, x.cancelled]));
+    return rows;
+  }
+
+  function gstr3bRows(state, month) {
+    const t = gstr3b(state, month), f = (n) => r2(n).toFixed(2);
+    return [['GSTR-3B working', month, 'Generated from Sahara & Associates'], [],
+      ['3.1  Outward supplies', 'Taxable value', 'IGST', 'CGST', 'SGST'],
+      ['(a) Taxable supplies (net of credit notes)', f(t.out.txval), f(t.out.iamt), f(t.out.camt), f(t.out.samt)],
+      ['(c) Nil rated / exempt', f(t.nil.txval), '', '', ''], [],
+      ['3.2  Inter-state supplies to unregistered persons', 'Place of supply', 'Taxable value', 'IGST']].concat(t.inter.map((x) => ['', x.pos, f(x.txval), f(x.iamt)])).concat([[],
+      ['4  Eligible ITC', 'Taxable value', 'IGST', 'CGST', 'SGST'],
+      ['(A)(5) All other ITC (net of debit notes)', f(t.itc.txval), f(t.itc.iamt), f(t.itc.camt), f(t.itc.samt)],
+      ['Brought forward from earlier months', '', f(t.open.i), f(t.open.c), f(t.open.s)],
+      ['(B)(2) ITC not claimed (blocked)', f(t.inelig.txval), f(t.inelig.iamt), f(t.inelig.camt), f(t.inelig.samt)], [],
+      ['6.1  Payment of tax', 'IGST', 'CGST', 'SGST', 'Total'],
+      ['Tax payable', f(t.liab.i), f(t.liab.c), f(t.liab.s), f(t.liab.i + t.liab.c + t.liab.s)],
+      ['Paid through ITC - IGST', f(t.used.ii), f(t.used.ic), f(t.used.is), ''],
+      ['Paid through ITC - CGST', f(t.used.ci), f(t.used.cc), '', ''],
+      ['Paid through ITC - SGST', f(t.used.si), '', f(t.used.ss), ''],
+      ['Payable in cash', f(t.cash.i), f(t.cash.c), f(t.cash.s), f(t.cashTotal)],
+      ['ITC carried forward', f(t.carry.i), f(t.carry.c), f(t.carry.s), f(t.carry.i + t.carry.c + t.carry.s)]]);
+  }
+
   // ---------- misc ----------
   const PREFIX = { sale: 'INV', purchase: 'PUR', receipt: 'RCT', payment: 'PAY', expense: 'EXP', contra: 'CNT', cnote: 'CN', dnote: 'DN', journal: 'JV' };
   const TYPE_LABEL = { sale: 'Sales', purchase: 'Purchase', receipt: 'Receipt', payment: 'Payment', expense: 'Expense', contra: 'Contra', cnote: 'Credit Note', dnote: 'Debit Note', journal: 'Journal' };
@@ -795,6 +969,6 @@
     postingsOf, buildIndex, nameOf, openingOf, sumRange, balanceAt, ledger,
     allocMap, partyBills, ageing, autoAllocate, partyKind,
     stockOpening, stockClosing, pnl, priorProfit, openingDifference, balanceSheet, trialBalance,
-    ensureAccounts, gstSummary, rateSummary, hsnSummary, nextNo, nextPoNo, buildPO, validatePO, poProgress, settleOf, voucherAmount, validateVoucher, numToWords, toCSV, sampleData,
+    ensureAccounts, gstr1, gstr1Json, gstr1Rows, gstr3b, gstr3bRows, gstSummary, rateSummary, hsnSummary, nextNo, nextPoNo, buildPO, validatePO, poProgress, settleOf, voucherAmount, validateVoucher, numToWords, toCSV, sampleData,
   };
 });
