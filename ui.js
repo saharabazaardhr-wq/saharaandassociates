@@ -30,7 +30,7 @@
     return o;
   };
   const stateOpts = () => E.STATES.map((s) => [s[0], s[1] + ' (' + s[0] + ')']);
-  A.VERSION = '2.0.0';
+  A.VERSION = '2.0.0'; A.RELEASED = '2026-12-18';
   A.u = { esc, fmt, dc, short, fdate, today, opts, field, fields, read, stateOpts };
 
   // ---------- chrome: modal, toast, confirm, files ----------
@@ -803,7 +803,7 @@
       let ok = true; try { ok = E.trialBalance(S, A.idx, A.ui.fy).tally; } catch (e) { ok = true; }
       const last = S.vouchers.reduce((m, v) => (v.date > m ? v.date : m), '');
       sf.hidden = false;
-      sf.innerHTML = '<div class="sf-h">BOOKS HEALTH</div><div class="sf-s' + (ok ? '' : ' bad') + '"><i></i>' + (ok ? 'Trial balance tallies' : 'Trial balance differs') + '</div><div class="sf-d">LATEST ENTRY<b>' + (last ? fdate(last) : 'No entries yet') + '</b></div><div class="sf-v">Version ' + A.VERSION + '</div>';
+      sf.innerHTML = '<div class="sf-h">BOOKS HEALTH</div><div class="sf-s' + (ok ? '' : ' bad') + '"><i></i>' + (ok ? 'Trial balance tallies' : 'Trial balance differs') + '</div><div class="sf-d">LATEST ENTRY<b>' + (last ? fdate(last) : 'No entries yet') + '</b></div><div class="sf-v">Version ' + A.VERSION + ' · ' + fdate(A.RELEASED) + '</div>';
     }
     const fy = document.getElementById('fySel');
     fy.innerHTML = A.fyList().map((y) => '<option value="' + y + '"' + (y === A.ui.fy ? ' selected' : '') + '>FY ' + E.fyLabel(y) + '</option>').join('');
