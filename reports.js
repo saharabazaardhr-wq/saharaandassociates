@@ -16,6 +16,8 @@
     'tax-hsn': ['HSN / SAC Summary', () => A.u.fyTxt()],
     'tax-tds': ['TDS Register', () => A.u.fyTxt()],
   };
+  /** Lets other modules (insights.js) add a report that has its own CSV rows in A.csvExtra. */
+  A.addReport = (k, title, sub) => { META[k] = [title, sub]; if (!KEYS.includes(k)) KEYS.push(k); };
   const isNum = (s) => /^-?\d+\.\d{2}$/.test(String(s));
   const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s));
   const SHOWN = (c) => (isNum(c) ? fmt(Number(c)) : isDate(c) ? fdate(c) : c == null ? '' : String(c));
@@ -28,7 +30,7 @@
     const right = head.map((_, i) => { const v = body.map((r) => r[i]).filter((x) => x !== ''); return v.length > 0 && v.filter((x) => /^-?[\d,]+\.\d{2}$/.test(x)).length >= v.length * 0.6; });
     const bold = body.map((r, n) => {
       const cells = raw[n + 1];
-      if (cells.some((c) => /^(Total|Gross (profit|loss)|Net (profit|loss))\b/i.test(String(c).trim()))) return true;
+      if (cells.some((c) => /^(Total|Gross (profit|loss)|Net (profit|loss)|(Opening|Closing) cash)\b/i.test(String(c).trim()))) return true;
       return k === 'pnl' && String(cells[1]) === '' && String(cells[0]).trim() !== '' && !/^\s/.test(String(cells[0]));
     });
     return { head, body, right, bold };

@@ -176,14 +176,14 @@
     const payAll = st.parties.filter((x) => x.kind === 'creditor');
     const margin = P.turnover ? Math.max(0, Math.min(100, P.netPct)) : 0;
     const kpi = (cls, ic, label, val, dline, foot, neg) => '<div class="kpi ' + cls + '"><div class="kh">' + kico(ic) + label + '</div><div class="kv2' + (neg ? ' neg' : '') + '">' + val + '</div><div class="kd">' + dline + '</div><div class="ks">' + foot + '</div></div>';
-    const kpis = '<div class="kpis">'
-      + kpi('sage', 'sales', 'Sales', '₹' + fm0(P.turnover), delta(cur.sales, prev ? prev.sales : 0) || 'Before GST, ' + fyTxt(), sparkBars(win.map((m) => m.sales), 'Sales, last months') + '<div class="lbl">Last ' + win.length + ' months</div>')
-      + kpi('blush', 'purchases', 'Purchases', '₹' + fm0(tot(P.purch)), delta(cur.purch, prev ? prev.purch : 0) || 'Before GST, ' + fyTxt(), sparkBars(win.map((m) => m.purch), 'Purchases, last months') + '<div class="lbl">Last ' + win.length + ' months</div>')
-      + kpi('sage', 'profit', 'Net profit', '₹' + fm0(P.net), P.turnover ? '<b>' + P.netPct.toFixed(1) + '%</b> margin on sales' : 'No sales yet', '<div class="meter"><i style="width:' + margin.toFixed(1) + '%"></i></div><div class="mt">Net margin</div>', P.net < 0)
-      + kpi('butter', 'recv', 'To receive', '₹' + fm0(st.receivable), odTot > 0.5 ? '<b class="dn">₹' + fm0(odTot) + '</b> overdue' : 'Nothing overdue', '<div class="meter"><i style="width:' + (st.receivable > 0 ? Math.min(100, odTot / st.receivable * 100).toFixed(1) : 0) + '%"></i></div><div class="mt">Overdue share of debtors</div>')
-      + kpi('blush', 'pay', 'To pay', '₹' + fm0(st.payable), payAll.length + ' supplier' + (payAll.length === 1 ? '' : 's') + ' to pay', '<div class="meter"><i style="width:' + (st.receivable + st.payable > 0 ? (st.payable / (st.receivable + st.payable) * 100).toFixed(1) : 0) + '%"></i></div><div class="mt">Payables vs receivables</div>')
-      + kpi('sky', 'cash', 'Cash &amp; bank', '₹' + fm0(st.cashBank), 'Closing balance', '<div class="mt">As on ' + fdate(st.to < today() ? st.to : today()) + '</div>', st.cashBank < 0)
-      + '</div>';
+    const KP = {};
+    KP.sales = kpi('sage', 'sales', 'Sales', '₹' + fm0(P.turnover), delta(cur.sales, prev ? prev.sales : 0) || 'Before GST, ' + fyTxt(), sparkBars(win.map((m) => m.sales), 'Sales, last months') + '<div class="lbl">Last ' + win.length + ' months</div>');
+    KP.purchases = kpi('blush', 'purchases', 'Purchases', '₹' + fm0(tot(P.purch)), delta(cur.purch, prev ? prev.purch : 0) || 'Before GST, ' + fyTxt(), sparkBars(win.map((m) => m.purch), 'Purchases, last months') + '<div class="lbl">Last ' + win.length + ' months</div>');
+    KP.profit = kpi('sage', 'profit', 'Net profit', '₹' + fm0(P.net), P.turnover ? '<b>' + P.netPct.toFixed(1) + '%</b> margin on sales' : 'No sales yet', '<div class="meter"><i style="width:' + margin.toFixed(1) + '%"></i></div><div class="mt">Net margin</div>', P.net < 0);
+    KP.recv = kpi('butter', 'recv', 'To receive', '₹' + fm0(st.receivable), odTot > 0.5 ? '<b class="dn">₹' + fm0(odTot) + '</b> overdue' : 'Nothing overdue', '<div class="meter"><i style="width:' + (st.receivable > 0 ? Math.min(100, odTot / st.receivable * 100).toFixed(1) : 0) + '%"></i></div><div class="mt">Overdue share of debtors</div>');
+    KP.pay = kpi('blush', 'pay', 'To pay', '₹' + fm0(st.payable), payAll.length + ' supplier' + (payAll.length === 1 ? '' : 's') + ' to pay', '<div class="meter"><i style="width:' + (st.receivable + st.payable > 0 ? (st.payable / (st.receivable + st.payable) * 100).toFixed(1) : 0) + '%"></i></div><div class="mt">Payables vs receivables</div>');
+    KP.cash = kpi('sky', 'cash', 'Cash &amp; bank', '₹' + fm0(st.cashBank), 'Closing balance', '<div class="mt">As on ' + fdate(st.to < today() ? st.to : today()) + '</div>', st.cashBank < 0);
+    const kpis = (ids) => '<div class="kpis">' + ids.map((i) => KP[i]).join('') + '</div>';
     // sales trend chart: bars + margin line
     const maxV = Math.max(1, ...mons.map((m) => Math.max(m.sales, m.purch)));
     const nice = (() => { const p = Math.pow(10, Math.floor(Math.log10(maxV))); const f = maxV / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p; })();
@@ -236,10 +236,15 @@
     const custP = panel('Customer overview', '<div class="cust"><div><b>' + nCust + '</b><span>Customers</span></div><div><b>' + repeat + '</b><span>Repeat buyers</span></div><div><b>₹' + short(avgInv) + '</b><span>Avg invoice</span></div></div>' + (topC ? '<div class="topc"><span class="star">★</span><div><small>Top customer</small>' + esc(A.partyName(topC.id)) + '</div><b>₹ ' + fmt(topC.amt) + '</b></div>' : ''));
     const recent = A.idx.vouchers.slice().reverse().slice(0, 8);
     const rt = '<div class="scroll"><table class="tbl"><thead><tr><th>Date</th><th>Type</th><th>No.</th><th>Particulars</th><th class="n">Amount</th></tr></thead><tbody>' + recent.map((v) => '<tr><td>' + fdate(v.date) + '</td><td>' + typeChip(v.type) + '</td><td>' + viewBtn(v.id, v.no) + '</td><td>' + esc(voucherParticulars(v)) + '</td><td class="n">' + fmt(E.voucherAmount(v)) + '</td></tr>').join('') + '</tbody></table></div>';
-    return head + kpis
-      + '<div class="drow r2">' + trend + expo + topP + '</div>'
-      + '<div class="drow r3">' + alerts + gstP + custP + '</div>'
-      + panel('Recent vouchers', rt, '<a class="lnk" href="#daybook">Day Book</a>');
+    const PN = { trend, expo, top: topP, alerts, gst: gstP, cust: custP, recent: panel('Recent vouchers', rt, '<a class="lnk" href="#daybook">Day Book</a>') };
+    if (A.dashExtra) Object.assign(PN, A.dashExtra()); // Cash outlook and Upcoming dates (insights.js)
+    const lay = A.dash ? A.dash.layout() : { kpis: ['sales', 'purchases', 'profit', 'recv', 'pay', 'cash'], panels: ['trend', 'expo', 'top', 'alerts', 'gst', 'cust', 'recent'] };
+    const rows = []; let buf = [];
+    const flush = () => { if (buf.length) { rows.push('<div class="drow ' + (rows.length === 0 && buf.length === 3 ? 'r2' : buf.length === 3 ? 'r3' : 'c' + buf.length) + '">' + buf.join('') + '</div>'); buf = []; } };
+    lay.panels.forEach((id) => { if (!PN[id]) return; if (id === 'recent') { flush(); rows.push(PN[id]); } else { buf.push(PN[id]); if (buf.length === 3) flush(); } });
+    flush();
+    const custBtn = A.dash ? '<div class="dcrow"><button type="button" class="btn sm" data-act="dashCustom">⚙ Customize</button></div>' : '';
+    return head + custBtn + (lay.kpis.length ? kpis(lay.kpis) : '') + rows.join('');
   };
 
   function voucherParticulars(v) {
@@ -717,6 +722,7 @@
 
   // ---------- CSV ----------
   A.csvFor = function (k) {
+    if (A.csvExtra && A.csvExtra[k]) return A.csvExtra[k]();
     const S = A.S, sy = A.ui.fy, idx = A.idx, { from, to } = E.fyRange(sy);
     const f2 = (n) => r2(n).toFixed(2);
     if (k === 'ledger') {
@@ -756,7 +762,7 @@
     ['Transactions', [['quotes', 'Quotations'], ['sales', 'Sales'], ['purchases', 'Purchases'], ['po', 'Purchase Orders'], ['receipts', 'Receipts'], ['payments', 'Payments'], ['expenses', 'Expenses'], ['contra', 'Contra'], ['cnotes', 'Credit Notes'], ['dnotes', 'Debit Notes'], ['journals', 'Journal'], ['daybook', 'Day Book']]],
     ['Stock', [['items', 'Inventory']]],
     ['Parties', [['parties', 'Party Profiles'], ['ledger', 'Party Ledger'], ['debtors', 'Sundry Debtors'], ['reminders', 'Payment Reminders'], ['creditors', 'Sundry Creditors']]],
-    ['Statements', [['pnl', 'Profit & Loss'], ['balance-sheet', 'Balance Sheet'], ['trial-balance', 'Trial Balance']]],
+    ['Statements', [['insights', 'Insights'], ['pnl', 'Profit & Loss'], ['balance-sheet', 'Balance Sheet'], ['trial-balance', 'Trial Balance']]],
     ['Accounts', [['recon', 'Bank Reconciliation'], ['assets', 'Fixed Assets']]],
     ['Compliance', [['taxation', 'Taxation (GST, TDS)']]],
     ['Setup', [['company', 'Company Profile'], ['accounts', 'Ledgers'], ['tally', 'Import from Tally'], ['data', 'Backup & Data'], ['security', 'Security'], ['activity', 'Activity Log']]],
@@ -786,6 +792,7 @@
     debtors: '<circle cx="10" cy="8" r="3.5"/><path d="M3.5 20a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6"/>',
     creditors: '<circle cx="10" cy="8" r="3.5"/><path d="M3.5 20a6.5 6.5 0 0 1 13 0M16 11h6"/>',
     pnl: '<path d="M5 20V11M11 20V4M17 20v-6M2 20h20"/>',
+    insights: '<path d="M3 17l5-5 4 3 8-9"/><path d="M15 6h5v5"/><path d="M4 21h16"/>',
     'balance-sheet': '<path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/>',
     'trial-balance': '<path d="M12 3v18M6 21h12M5 7h14"/><path d="M5 7l-3 7a3 3 0 0 0 6 0L5 7zM19 7l-3 7a3 3 0 0 0 6 0l-3-7z"/>',
     taxation: '<path d="M19 5L5 19"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/>',

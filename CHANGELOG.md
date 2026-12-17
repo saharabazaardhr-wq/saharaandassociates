@@ -5,7 +5,9 @@ Write each change under "Unreleased" while you work. `tools/release.sh` turns it
 
 ## Unreleased
 
-(nothing yet)
+- Insights page (Statements > Insights) with five tabs. Cash flow: a month-by-month cash flow statement (operating, investing, financing; opening plus movement always equals closing) and a 90-day cash outlook (cash and bank today, customer bills to collect and supplier bills to pay by due date, GST payable, usual expenses) that warns when cash may run short. Profit analysis: profit by item, by customer and by item category at the average purchase cost, with margin, loss tags and a "cost missing" flag instead of guessing. Month compare: a chosen month against last month and the same month last year, plus a month-by-month table and chart. Business ratios: gross and net margin, expense ratio, current and quick ratio, working capital, debtor, creditor and stock days, debt to equity, each with a plain meaning and a Good / OK / Watch reading. Due dates: GST (GSTR-1, GSTR-3B, GSTR-9), TDS deposit and return, and advance tax dates with days left, area filters and "Mark done" ticks (saved with the books). The dates are the usual statutory ones and the page says to confirm on the portal.
+- PDF, Print and CSV for every Insights tab and for the cash outlook, the same as the other reports.
+- Dashboard: two new sections (Cash outlook for 90 days, Upcoming due dates) and a "Customize" button to show or hide each top card and section and to set their order. Saved on this device. Reset puts the original layout back.
 
 ## 2.4.0 (2026-12-18)
 
