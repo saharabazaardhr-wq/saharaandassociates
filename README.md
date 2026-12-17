@@ -49,6 +49,9 @@ Forest-green sidebar with icons and a books-health box, cream background, pastel
 - **Roles**: Admin (everything + users), Accountant (stored as `user`: enters and edits books), Viewer (read only). Enforced by the database (`sa_can_write()` policies on `sa_docs`) and by the `sa-admin` function; the screen also hides every write button for a viewer.
 - **Activity log** (`#activity`, admin only): table `sa_audit` is filled by a trigger on `sa_docs` with who / when / what for every add, change and delete (company setup is skipped). The trigger swallows its own errors so it can never block saving.
 
+## Keyboard shortcuts (like Tally)
+Press F1 or the ⌨ button in the top bar to see the list. Main keys: F4 Contra, F5 Payment, F6 Receipt, F7 Journal, F8 Sale, F9 Purchase, Ctrl+F8 Credit note, Ctrl+F9 Debit note, Alt+O Purchase order, Alt+Q Quotation, Alt+C new entry on this page, Alt+G or Ctrl+K go to any page, F2 financial year, / search. In a form: Enter next field, Ctrl+Enter save, Esc close. F5 does not refresh any more; use Ctrl+R.
+
 ## Version history
 
 - **2.0.0** (Dec 2026): accounting complete: credit/debit notes, journal, GSTR-1/3B, bank reconciliation, fixed assets, quotations, payment reminders, roles, activity log.

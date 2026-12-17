@@ -395,3 +395,17 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 select.sm { font-size: 12.5px; padding: 3px 6px; }
 
 .sf-v { margin-top: 8px; font-size: 11px; color: var(--muted); letter-spacing: .02em; }
+
+/* keyboard shortcuts */
+kbd { font: 600 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 3px 6px; border: 1px solid var(--line, #d8dee6); border-bottom-width: 2px; border-radius: 5px; background: var(--card, #fff); color: inherit; }
+.menu button { display: flex; justify-content: space-between; align-items: center; gap: 14px; }
+.menu .mk { opacity: .75; }
+.gtlist { margin-top: 10px; max-height: 320px; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
+.gti { display: flex; justify-content: space-between; align-items: center; width: 100%; text-align: left; background: none; border: 0; padding: 9px 10px; border-radius: 8px; cursor: pointer; color: inherit; }
+.gti small { opacity: .6; }
+.gti:hover, .gti.on { background: var(--accent-soft); }
+#gtQ { width: 100%; }
+.kbh { margin: 14px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; opacity: .7; }
+.kbt { width: 100%; border-collapse: collapse; }
+.kbt td { padding: 6px 4px; border-bottom: 1px solid var(--line, #e5e9ef); vertical-align: middle; }
+.kbt td:first-child { white-space: nowrap; width: 38%; }

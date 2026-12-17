@@ -5,7 +5,11 @@ Write each change under "Unreleased" while you work. `tools/release.sh` turns it
 
 ## Unreleased
 
-(nothing yet)
+- Keyboard shortcuts like Tally: F4 Contra, F5 Payment, F6 Receipt, F7 Journal, F8 Sale, F9 Purchase, Ctrl+F8 Credit note, Ctrl+F9 Debit note, Alt+O Purchase order, Alt+Q Quotation, Alt+C new entry on the current page.
+- In every form: Enter moves to the next field, Ctrl+Enter or Ctrl+S saves, Esc closes.
+- Alt+G (or Ctrl+K) opens Go to: type any page or voucher name and press Enter. F2 changes the financial year, / jumps to the search box, F1 or the ⌨ button lists all keys.
+- Keys are shown next to the New voucher menu items. Viewers get the read-only message instead of a form.
+- F5 no longer refreshes the page (it opens Payment, as in Tally). Use Ctrl+R to refresh.
 
 ## 2.0.0 (2026-12-18)
 
