@@ -5,12 +5,15 @@ Write each change under "Unreleased" while you work. `tools/release.sh` turns it
 
 ## Unreleased
 
+(nothing yet)
+
+## 2.3.0 (2026-12-18)
+
 - Item profile: create an item once with all its details. Basic (name, code, barcode, group, brand, goods or service, active or inactive), tax (HSN/SAC, tax applicability taxable / nil rated / exempt / non-GST, GST rate, cess), rates (selling rate, purchase rate, MRP, margin shown) and stock control (unit, opening stock, minimum, maximum, reorder quantity, rack). "Save & add another" for entering many items.
 - Item profile page (click an item in Inventory): stock in hand, stock value, rates, margin, sold and bought this year, all details, recent movement, a low-stock note with the suggested order quantity, and a note when HSN or group is missing.
 - Inventory list: shows group, code and brand under the name, GST or Nil/Exempt, Low stock / Out of stock tags, and filters (All, Low stock, Inactive, Needs details) plus a group filter. Search works on name, HSN, code, barcode, group and brand.
 - Bills, quotations and purchase orders: type or scan the item name, code or barcode and the item fills in with its HSN, unit, GST and rate. A look-alike name (different case, dashes, spaces) is changed to the one item master, so no repeat items are made. Inactive items are hidden in vouchers; services show no stock warning; items that are nil rated, exempt or non-GST get 0% GST automatically.
 - No duplicate masters, fully blocked: two items, parties or ledgers (tax ledgers and expense heads included) with the same name, ignoring case, spaces, dashes, dots and commas; a party and a ledger sharing a name; the same GSTIN on two parties; the same item code or barcode on two items. Bills are not limited: any number of bills, receipts and payments a day, even the same party and items. Only the old rule stays, that one supplier bill number cannot be entered twice for the same supplier.
-(nothing yet)
 
 ## 2.2.0 (2026-12-18)
 
