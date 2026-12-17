@@ -5,6 +5,7 @@ Write each change under "Unreleased" while you work. `tools/release.sh` turns it
 
 ## Unreleased
 
+- PDF and Print buttons on Sundry Debtors, Sundry Creditors, Profit & Loss, Balance Sheet, Trial Balance and the GST summary, sales register, purchase register, HSN summary and TDS tabs. They use the same rows as the CSV, so numbers always match.
 - Party statement: Download PDF, Print and WhatsApp on the Party Ledger page, and a Statement PDF button on every party profile. The PDF has the company header, party details, opening balance, every entry with running balance, totals, closing balance in words and bank details when money is due. CSV button now says Download Excel (CSV).
 - Keyboard shortcuts like Tally: F4 Contra, F5 Payment, F6 Receipt, F7 Journal, F8 Sale, F9 Purchase, Ctrl+F8 Credit note, Ctrl+F9 Debit note, Alt+O Purchase order, Alt+Q Quotation, Alt+C new entry on the current page.
 - In every form: Enter moves to the next field, Ctrl+Enter or Ctrl+S saves, Esc closes.
