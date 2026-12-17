@@ -26,8 +26,8 @@
   // ---------- Go To (Alt+G) ----------
   function goItems() {
     const items = [];
-    document.querySelectorAll('#nav a[data-r]').forEach((a) => items.push({ label: a.textContent.trim(), hint: 'Page', run: () => { location.hash = '#' + a.dataset.r; } }));
-    document.querySelectorAll('#newMenu button').forEach((b) => items.push({ label: 'New: ' + b.textContent.replace(/\s+/g, ' ').replace(/F\d.*$/, '').trim(), hint: 'Create', write: true, run: () => b.click() }));
+    document.querySelectorAll('#nav a[data-r]').forEach((a) => items.push({ label: (a.querySelector('span') || a).textContent.trim(), hint: 'Page', run: () => { location.hash = '#' + a.dataset.r; } }));
+    document.querySelectorAll('#newMenu button').forEach((b) => items.push({ label: 'New: ' + Array.from(b.childNodes).filter((n) => !(n.nodeType === 1 && n.classList.contains('mk'))).map((n) => n.textContent).join('').replace(/\s+/g, ' ').trim(), hint: 'Create', write: true, run: () => b.click() }));
     return items;
   }
   function openGoTo() {

@@ -5,7 +5,8 @@ Write each change under "Unreleased" while you work. `tools/release.sh` turns it
 
 ## Unreleased
 
-(nothing yet)
+- Shortcut keys now show next to the voucher names, like Tally: in the left menu (Sales F8, Purchases F9, Receipts F6, Payments F5, Contra F4, Journal F7, Credit Notes Ctrl+F8, Debit Notes Ctrl+F9, Purchase Orders Alt+O, Quotations Alt+Q) and beside the page heading of each voucher list. The key tags are hidden on phones.
+- Fixed: the "Go to" list (Alt+G / Ctrl+K) showed labels like "Credit noteCtrl+" for some New voucher entries; now clean names.
 
 ## 2.1.0 (2026-12-18)
 

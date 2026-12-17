@@ -400,6 +400,11 @@ select.sm { font-size: 12.5px; padding: 3px 6px; }
 kbd { font: 600 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 3px 6px; border: 1px solid var(--line, #d8dee6); border-bottom-width: 2px; border-radius: 5px; background: var(--card, #fff); color: inherit; }
 .menu button { display: flex; justify-content: space-between; align-items: center; gap: 14px; }
 .menu .mk { opacity: .75; }
+.nav a kbd.nk { margin-left: auto; font-size: 10px; padding: 2px 5px; background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .22); color: var(--side-text); opacity: .85; }
+.nav a:hover kbd.nk { opacity: 1; }
+.nav a.on kbd.nk { opacity: 1; color: var(--accent); background: rgba(0, 0, 0, .05); border-color: rgba(0, 0, 0, .22); }
+h1 kbd.hk { font-size: 11px; vertical-align: middle; margin-left: 8px; opacity: .75; font-weight: 600; }
+@media (max-width: 860px) { .nav a kbd.nk { display: none; } }
 .gtlist { margin-top: 10px; max-height: 320px; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
 .gti { display: flex; justify-content: space-between; align-items: center; width: 100%; text-align: left; background: none; border: 0; padding: 9px 10px; border-radius: 8px; cursor: pointer; color: inherit; }
 .gti small { opacity: .6; }

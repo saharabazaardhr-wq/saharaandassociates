@@ -117,7 +117,11 @@
   const tile = (label, value, sub, cls) => '<div class="tile ' + (cls || '') + '"><div class="tl">' + label + '</div><div class="tv">' + value + '</div>' + (sub ? '<div class="ts">' + sub + '</div>' : '') + '</div>';
   const panel = (title, body, actions, cls) => '<section class="panel ' + (cls || '') + '">' + (title || actions ? '<header class="ph"><h3>' + (title || '') + '</h3><div class="pa">' + (actions || '') + '</div></header>' : '') + '<div class="pb">' + body + '</div></section>';
   const empty = (msg) => '<div class="empty">' + msg + '</div>';
-  const pageHead = (title, sub, actions) => '<div class="phead"><div><h1>' + title + '</h1>' + (sub ? '<p class="sub">' + sub + '</p>' : '') + '</div><div class="pact">' + (actions || '') + '</div></div>';
+  // Tally-style key shown beside voucher names (menu and page heading)
+  const KEY_ROUTE = { quotes: 'Alt+Q', sales: 'F8', purchases: 'F9', po: 'Alt+O', receipts: 'F6', payments: 'F5', contra: 'F4', cnotes: 'Ctrl+F8', dnotes: 'Ctrl+F9', journals: 'F7' };
+  const KEY_TITLE = { Quotations: 'Alt+Q', Sales: 'F8', Purchases: 'F9', 'Purchase Orders': 'Alt+O', Receipts: 'F6', Payments: 'F5', Contra: 'F4', 'Credit Notes': 'Ctrl+F8', 'Debit Notes': 'Ctrl+F9', 'Journal Vouchers': 'F7' };
+  A.KEY_ROUTE = KEY_ROUTE;
+  const pageHead = (title, sub, actions) => '<div class="phead"><div><h1>' + title + (KEY_TITLE[title] ? ' <kbd class="hk" title="Shortcut key">' + KEY_TITLE[title] + '</kbd>' : '') + '</h1>' + (sub ? '<p class="sub">' + sub + '</p>' : '') + '</div><div class="pact">' + (actions || '') + '</div></div>';
   const chip = (txt, cls) => '<span class="chip ' + (cls || '') + '">' + txt + '</span>';
   A.u.chip = chip; A.u.panel = panel; A.u.pageHead = pageHead;
   const typeChip = (t) => chip(E.TYPE_LABEL[t], 't-' + t);
@@ -792,7 +796,7 @@
   };
   A.icon = (k, cls) => '<svg class="' + (cls || 'ni') + '" viewBox="0 0 24 24" aria-hidden="true">' + (IC[k] || '') + '</svg>';
   A.buildNav = function () {
-    document.getElementById('nav').innerHTML = NAV.map((g) => '<div class="ng"><div class="nl">' + g[0] + '</div>' + g[1].map((i) => '<a href="#' + i[0] + '" data-r="' + i[0] + '">' + A.icon(i[0]) + '<span>' + i[1] + '</span></a>').join('') + '</div>').join('');
+    document.getElementById('nav').innerHTML = NAV.map((g) => '<div class="ng"><div class="nl">' + g[0] + '</div>' + g[1].map((i) => '<a href="#' + i[0] + '" data-r="' + i[0] + '">' + A.icon(i[0]) + '<span>' + i[1] + '</span>' + (KEY_ROUTE[i[0]] ? '<kbd class="nk">' + KEY_ROUTE[i[0]] + '</kbd>' : '') + '</a>').join('') + '</div>').join('');
   };
   A.chrome = function () {
     const S = A.S; if (!S) return;
