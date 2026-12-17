@@ -146,10 +146,11 @@
     return '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img" aria-label="' + label + '">' + vals.map((v, i) => { const h = Math.max(2, (H - 2) * v / mx); return '<rect class="fl' + (i === n - 1 ? ' last' : '') + '" x="' + (i * bw + bw * 0.16) + '" y="' + (H - h) + '" width="' + (bw * 0.68) + '" height="' + h + '" rx="1.6"/>'; }).join('') + '</svg>';
   };
   const delta = (cur, prev) => { if (!(prev > 0)) return ''; const d = (cur - prev) / prev * 100; return '<span class="' + (d >= 0 ? 'up' : 'dn') + '"><b>' + (d >= 0 ? '▲' : '▼') + ' ' + Math.abs(d).toFixed(0) + '%</b></span> vs last month'; };
+  const dcol = (i) => (getComputedStyle(document.documentElement).getPropertyValue('--d' + (i % 7)).trim() || COLS[i % COLS.length]); // palettes set --d0..--d6
   const COLS = ['#23503f', '#e7a3a8', '#d4a94a', '#8fb59a', '#c9786f', '#b9c9a8', '#7e9db3'];
   const donut = (rows) => {
     const tot = rows.reduce((a, r) => a + r.amt, 0) || 1; let off = 0;
-    const segs = rows.map((r, i) => { const pc = r.amt / tot * 100; const e = '<circle cx="21" cy="21" r="15.9155" fill="none" stroke="' + COLS[i % COLS.length] + '" stroke-width="6.2" stroke-dasharray="' + pc.toFixed(3) + ' ' + (100 - pc).toFixed(3) + '" stroke-dashoffset="' + (-off).toFixed(3) + '" transform="rotate(-90 21 21)"><title>' + esc(r.name) + ' ₹' + fmt(r.amt) + '</title></circle>'; off += pc; return e; }).join('');
+    const segs = rows.map((r, i) => { const pc = r.amt / tot * 100; const e = '<circle cx="21" cy="21" r="15.9155" fill="none" stroke="' + dcol(i) + '" stroke-width="6.2" stroke-dasharray="' + pc.toFixed(3) + ' ' + (100 - pc).toFixed(3) + '" stroke-dashoffset="' + (-off).toFixed(3) + '" transform="rotate(-90 21 21)"><title>' + esc(r.name) + ' ₹' + fmt(r.amt) + '</title></circle>'; off += pc; return e; }).join('');
     return '<svg class="donut" viewBox="0 0 42 42" role="img" aria-label="Expense breakdown"><circle cx="21" cy="21" r="15.9155" fill="none" stroke="var(--line2)" stroke-width="6.2"/>' + segs + '<text x="21" y="20.5" text-anchor="middle" class="c">₹' + short(tot) + '</text><text x="21" y="26" text-anchor="middle" class="c2">total</text></svg>';
   };
 
@@ -205,7 +206,7 @@
     let ex = [{ name: 'Purchases', amt: tot(P.purch) }].concat(P.dexp.map((r) => ({ name: r.name, amt: r.amt })), P.iexp.map((r) => ({ name: r.name, amt: r.amt }))).filter((r) => r.amt > 0.5).sort((a, b) => b.amt - a.amt);
     if (ex.length > 6) { const rest = ex.slice(5).reduce((t, r) => t + r.amt, 0); ex = ex.slice(0, 5).concat([{ name: 'Other', amt: rest }]); }
     const exT = ex.reduce((t, r) => t + r.amt, 0) || 1;
-    const expo = panel('Expense breakdown', ex.length ? '<div class="donutw">' + donut(ex) + '<ul class="dleg">' + ex.map((r, i) => '<li><i style="background:' + COLS[i % COLS.length] + '"></i><span class="nm">' + esc(r.name) + '</span><b>' + (r.amt / exT * 100).toFixed(0) + '%</b></li>').join('') + '</ul></div>' : empty('No expenses or purchases yet.'));
+    const expo = panel('Expense breakdown', ex.length ? '<div class="donutw">' + donut(ex) + '<ul class="dleg">' + ex.map((r, i) => '<li><i style="background:' + dcol(i) + '"></i><span class="nm">' + esc(r.name) + '</span><b>' + (r.amt / exT * 100).toFixed(0) + '%</b></li>').join('') + '</ul></div>' : empty('No expenses or purchases yet.'));
     // top customers
     const by = new Map(); S.vouchers.forEach((v) => { if (v.type === 'sale' && v.date >= rng.from && v.date <= rng.to) { const e = by.get(v.partyId) || { n: 0, amt: 0 }; e.n++; e.amt += v.taxable; by.set(v.partyId, e); } });
     const custs = [...by.entries()].map(([id, e]) => ({ id, n: e.n, amt: r2(e.amt) })).sort((a, b) => b.amt - a.amt);
