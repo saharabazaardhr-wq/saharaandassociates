@@ -767,7 +767,7 @@
     if (!(await A.confirm('Replace all current data with this backup? <br><b>' + data.parties.length + ' parties, ' + data.vouchers.length + ' vouchers.</b>', 'Replace data', true))) return;
     A.autoBackup('restore');
     const prevP = A.S.parties.map((p) => p.id), prevV = A.S.vouchers.map((v) => v.id), prevO = (A.S.pos || []).map((p) => p.id);
-    const S = Object.assign(fresh(), data); if (!Array.isArray(S.pos)) S.pos = []; E.ensureAccounts(S); S.demo = false; delete S.migrate;
+    const S = Object.assign(fresh(), data); if (!Array.isArray(S.pos)) S.pos = []; if (!S.recon || typeof S.recon !== 'object') S.recon = {}; if (!Array.isArray(S.assets)) S.assets = []; E.ensureAccounts(S); S.demo = false; delete S.migrate;
     A.S = S; A.ui.fy = E.fyStartYear(today());
     A.store.persistAll(); A.store.purge(prevP, prevV, prevO); A.refresh(); A.toast('Backup restored');
   }
@@ -832,6 +832,92 @@
   A.H.goLedger = (el) => { const id = el.dataset.id; A.ui.led.key = id.includes(':') ? id : 'p:' + id; A.ui.led.fy = null; A.go('ledger'); };
   A.H.partyT = (el) => { A.ui.partyT = el.dataset.t; A.render(); };
   A.H.dayType = (el) => { A.ui.dayType = el.dataset.t; A.render(); };
+  // ---------- bank reconciliation handlers ----------
+  const rcRec = () => { const rc = A.rc(); if (!A.S.recon) A.S.recon = {}; const r = A.S.recon[rc.acct] || (A.S.recon[rc.acct] = {}); if (!r.cleared) r.cleared = {}; return r; };
+  const rcShown = () => { const rc = A.rc(), sm = E.reconSummary(A.S, rc.acct, rc.asOn); return sm.entries.filter((e) => rc.filter === 'all' || (rc.filter === 'pending' ? !e.done : e.done)); };
+  A.H.rcTick = (el) => { const r = rcRec(); if (el.checked) r.cleared[el.dataset.k] = el.dataset.d; else delete r.cleared[el.dataset.k]; A.saveMeta(); A.render(); };
+  A.H.rcAll = () => { const r = rcRec(); rcShown().forEach((e) => { if (!r.cleared[e.key]) r.cleared[e.key] = e.date; }); A.saveMeta(); A.render(); };
+  A.H.rcNone = () => { const r = rcRec(); rcShown().forEach((e) => { delete r.cleared[e.key]; }); A.saveMeta(); A.render(); };
+  A.H.rcBrs = () => { const rc = A.rc(); A.deliver('BRS_' + rc.acct + '_' + rc.asOn + '.csv', E.toCSV(A.brsCsv())); };
+  A.H.rcImport = async () => { if (await demoStop()) return; const f = document.getElementById('rcFile'); if (f) { f.value = ''; f.click(); } };
+  document.addEventListener('change', async (e) => {
+    if (!e.target.matches || !e.target.matches('#rcFile') || !e.target.files[0]) return;
+    const file = e.target.files[0], rc = A.rc(), text = await file.text(), res = E.parseStatement(text);
+    if (res.error) { A.toast(res.error, 'bad'); return; }
+    const sm = E.reconSummary(A.S, rc.acct, rc.asOn), m = E.matchStatement(sm.entries, res.rows, 7), r = rcRec();
+    m.matched.forEach((x) => { r.cleared[x.key] = x.date; });
+    const last = res.rows.filter((x) => x.bal !== null).sort((a, b) => (a.date < b.date ? -1 : 1)).pop();
+    if (last) { r.stmtBal = r2(last.bal); const dd = res.rows.map((x) => x.date).sort().pop(); if (dd >= E.fyRange(A.ui.fy).from && dd <= E.fyRange(A.ui.fy).to) rc.asOn = dd; }
+    A.ui.stmt = { acct: rc.acct, name: file.name, total: res.rows.length, matched: m.matched.length, un: m.unmatched.map((i) => res.rows[i]) };
+    A.saveMeta(); A.render(); A.toast(m.matched.length + ' of ' + res.rows.length + ' statement lines matched');
+  });
+
+  // ---------- fixed assets ----------
+  A.forms.asset = function (id) {
+    const S = A.S, old = id ? S.assets.find((x) => x.id === id) : null, fa = S.accounts.filter((a) => a.group === 'Fixed Assets');
+    const f = old || { name: '', acct: fa[0] ? fa[0].id : '__new', purchaseDate: A.defaultDate(), cost: '', method: 'WDV', rate: 15, residual: 0, accDep: 0, disposedDate: '' };
+    const ov = A.openModal({
+      title: old ? 'Edit asset' : 'Add asset', size: 'md',
+      body: '<form id="asForm" autocomplete="off"><div class="err" id="asErr" hidden></div><div class="grid g2">'
+        + field('Asset name', '<input name="name" value="' + esc(f.name) + '" placeholder="e.g. Laptop, Delivery van">', 'w2')
+        + field('Ledger where its cost is booked', '<select name="acct">' + opts(fa.map((a) => [a.id, a.name]).concat([['__new', '＋ New ledger (same name as asset)']]), f.acct) + '</select>')
+        + field('Date put to use', '<input type="date" name="purchaseDate" value="' + f.purchaseDate + '">')
+        + field('Cost ₹', '<input type="number" step="0.01" min="0" name="cost" value="' + (f.cost === '' ? '' : f.cost) + '">')
+        + field('Method', '<select name="method">' + opts([['WDV', 'Written down value'], ['SLM', 'Straight line']], f.method) + '</select>')
+        + field('Rate % a year', '<input type="number" step="0.01" min="0" max="100" name="rate" value="' + f.rate + '">')
+        + field('Quick rate', '<select id="asQuick"><option value="">Pick a common rate…</option><option value="WDV|10">Furniture, fittings: 10% (IT Act WDV)</option><option value="WDV|15">Plant &amp; machinery, vehicles: 15%</option><option value="WDV|40">Computers, software: 40%</option><option value="WDV|10b">Buildings: 10%</option></select>')
+        + field('Residual value ₹ (straight line)', '<input type="number" step="0.01" min="0" name="residual" value="' + (f.residual || 0) + '">')
+        + field('Depreciation already provided before this year ₹', '<input type="number" step="0.01" min="0" name="accDep" value="' + (f.accDep || 0) + '">')
+        + (old ? '' : field('Record the purchase now (optional)', '<select name="payFrom"><option value="">No — cost is already in the ledger</option><optgroup label="Paid from">' + S.accounts.filter((a) => a.group === 'Cash-in-Hand' || a.group === 'Bank Accounts').map((a) => '<option value="a:' + a.id + '">' + esc(a.name) + '</option>').join('') + '</optgroup><optgroup label="Owed to supplier">' + S.parties.filter((p) => p.type !== 'Customer').map((p) => '<option value="p:' + p.id + '">' + esc(p.name) + '</option>').join('') + '</optgroup></select>', 'w2'))
+        + field('Sold / discarded on (optional)', '<input type="date" name="disposedDate" value="' + (f.disposedDate || '') + '">')
+        + '</div><div class="note">For an older asset, enter its original cost and the depreciation already provided, so the book value carries on correctly.</div></form>',
+      foot: '<button type="button" class="btn" data-act="mClose">Cancel</button><button type="button" class="btn pri" id="asSave">Save asset</button>',
+    });
+    const form = ov.querySelector('#asForm'), g = (n) => form.elements[n];
+    ov.querySelector('#asQuick').addEventListener('change', (e) => { const v = e.target.value; if (!v) return; g('method').value = 'WDV'; g('rate').value = parseFloat(v.split('|')[1]); });
+    ov.querySelector('#asSave').addEventListener('click', () => {
+      const err = [], name = g('name').value.trim(), cost = r2(num(g('cost').value)), pd = g('purchaseDate').value;
+      if (!name) err.push('Enter the asset name.'); if (!(cost > 0)) err.push('Cost must be above zero.'); if (!pd) err.push('Enter the date put to use.');
+      if (num(g('rate').value) <= 0 || num(g('rate').value) > 100) err.push('Rate must be between 0 and 100.');
+      if (num(g('accDep').value) >= cost) err.push('Depreciation already provided must be less than the cost.');
+      if (g('disposedDate').value && g('disposedDate').value < pd) err.push('Sold date is before the purchase date.');
+      const eb = ov.querySelector('#asErr'); if (err.length) { eb.hidden = false; eb.innerHTML = err.map(esc).join('<br>'); return; }
+      let acct = g('acct').value;
+      if (acct === '__new') { acct = 'x' + E.uid(); S.accounts.push({ id: acct, name, group: 'Fixed Assets', opening: 0, openingType: 'Dr' }); }
+      const rec = Object.assign({}, old || {}, { id: old ? old.id : 'as' + E.uid(), name, acct, purchaseDate: pd, cost, method: g('method').value, rate: num(g('rate').value), residual: r2(num(g('residual').value)), accDep: r2(num(g('accDep').value)), disposedDate: g('disposedDate').value || '' });
+      if (old) S.assets[S.assets.findIndex((x) => x.id === old.id)] = rec; else S.assets.push(rec);
+      const pf = !old && g('payFrom') ? g('payFrom').value : '';
+      if (pf) A.upsertVoucher({ id: 'v' + E.uid(), ts: Date.now(), type: 'journal', date: pd, no: E.nextNo(S, 'journal', pd), entries: [{ acct: 'a:' + acct, dr: cost, cr: 0 }, { acct: pf, dr: 0, cr: cost }], narration: 'Purchase of ' + name });
+      A.saveMeta(); A.closeModal(); A.refresh(); A.toast(pf ? 'Asset saved and purchase booked' : 'Asset saved');
+    });
+  };
+  A.H.assetAdd = async () => { if (await demoStop()) return; A.forms.asset(); };
+  A.H.assetEdit = (el) => A.forms.asset(el.dataset.id);
+  A.H.assetDel = async (el) => {
+    const a = A.S.assets.find((x) => x.id === el.dataset.id); if (!a) return;
+    const posted = A.S.vouchers.some((v) => v.type === 'journal' && v.dep && (v.dep.items || []).some((i) => i.assetId === a.id));
+    if (!(await A.confirm('Delete asset <b>' + esc(a.name) + '</b> from the register?' + (posted ? '<br>Depreciation journals already posted for it stay in your books.' : ''), 'Delete', true))) return;
+    A.S.assets = A.S.assets.filter((x) => x.id !== a.id); A.saveMeta(); A.refresh(); A.toast('Asset removed');
+  };
+  A.H.depPost = async () => {
+    if (await demoStop()) return;
+    const sy = A.ui.fy, reg = E.assetRegister(A.S, sy), due = reg.rows.filter((r) => r.dep > 0.004 && r.posted === 0 && r.asset.acct);
+    if (!due.length) { A.toast(reg.total ? 'Depreciation for ' + fyTxtF() + ' is already posted.' : 'No depreciation is due for ' + fyTxtF() + '.'); return; }
+    const date0 = E.fyRange(sy).to, total = r2(due.reduce((t, r) => t + r.dep, 0));
+    const ov = A.openModal({
+      title: 'Post depreciation · ' + fyTxtF(), size: 'md',
+      body: '<div class="scroll"><table class="tbl compact"><thead><tr><th>Asset</th><th class="n">Depreciation</th></tr></thead><tbody>' + due.map((r) => '<tr><td>' + esc(r.asset.name) + '</td><td class="n">' + fmt(r.dep) + '</td></tr>').join('') + '<tr><td><b>Total</b></td><td class="n b">' + fmt(total) + '</td></tr></tbody></table></div>'
+        + '<div class="grid g2" style="margin-top:12px">' + field('Journal date', '<input type="date" id="dpDate" value="' + date0 + '">') + '</div><div class="note">One journal is created: debit Depreciation ₹ ' + fmt(total) + ', credit the asset ledgers. Delete that journal if you want to recalculate.</div>',
+      foot: '<button type="button" class="btn" data-act="mClose">Cancel</button><button type="button" class="btn pri" id="dpGo">Post journal</button>',
+    });
+    ov.querySelector('#dpGo').addEventListener('click', () => {
+      const d = ov.querySelector('#dpDate').value, r = E.fyRange(sy); if (!d || d < r.from || d > r.to) { A.toast('Pick a date inside ' + fyTxtF() + '.', 'bad'); return; }
+      const v = E.buildDepreciationJournal(A.S, sy, d, E.nextNo(A.S, 'journal', d)); if (!v) { A.closeModal(); return; }
+      const err = E.validateVoucher(A.S, v); if (err.length) { A.toast(err[0], 'bad'); return; }
+      A.upsertVoucher(v); A.closeModal(); A.toast('Depreciation ₹ ' + fmt(total) + ' posted as ' + v.no);
+    });
+  };
+  const fyTxtF = () => 'FY ' + E.fyLabel(A.ui.fy);
   A.H.taxTab = (el) => { A.ui.tax = el.dataset.t; A.render(); };
   A.H.gstrCsv = (el) => { const m = A.gstMonth(), t = el.dataset.t; A.deliver('Sahara_' + (t === 'gstr1' ? 'GSTR1' : 'GSTR3B') + '_' + m + '.csv', E.toCSV(t === 'gstr1' ? E.gstr1Rows(A.S, m) : E.gstr3bRows(A.S, m))); };
   A.H.gstrJson = () => { const m = A.gstMonth(); A.deliver('GSTR1_' + m.slice(5, 7) + m.slice(0, 4) + '.json', JSON.stringify(E.gstr1Json(A.S, m), null, 1)); };
@@ -925,6 +1011,11 @@
     else if (k === 'ledFrom') { A.ui.led.from = v; refreshList('ledger'); }
     else if (k === 'ledTo') { A.ui.led.to = v; refreshList('ledger'); }
     else if (k === 'gstMonth') { A.ui.gstMonth = v; const tb = document.getElementById('taxBody'); if (tb) tb.innerHTML = A.taxBody(); }
+    else if (k === 'rcAcct') { A.ui.rc.acct = v; A.render(); }
+    else if (k === 'rcAsOn') { if (e.type === 'change' && v) { A.ui.rc.asOn = v; A.render(); } }
+    else if (k === 'rcFilter') { A.ui.rc.filter = v; A.render(); }
+    else if (k === 'rcStmtBal') { if (e.type !== 'change') return; const r = rcRec(); if (v === '') delete r.stmtBal; else r.stmtBal = r2(num(v)); A.saveMeta(); A.render(); }
+    else if (k === 'rcDate') { if (e.type !== 'change' || !v) return; rcRec().cleared[el.dataset.k] = v; A.saveMeta(); A.render(); }
     else if (k === 'closingStock') { if (e.type !== 'change') return; if (v === '') delete A.S.stock.closing[A.ui.fy]; else A.S.stock.closing[A.ui.fy] = r2(num(v)); A.saveMeta(); A.refresh(); }
     else if (t) { (A.ui.flt[t] || (A.ui.flt[t] = {}))[k] = v; refreshList(t); }
   };
@@ -974,6 +1065,7 @@
       if (!S.accounts || !S.accounts.length) S.accounts = E.defaultAccounts();
       if (!S.stock) S.stock = { opening: 0, closing: {} };
       if (!Array.isArray(S.items)) S.items = [];
+      if (!S.recon || typeof S.recon !== 'object') S.recon = {}; if (!Array.isArray(S.assets)) S.assets = [];
       if (!Array.isArray(S.pos)) S.pos = []; const acctAdded = E.ensureAccounts(S);
       A.S = S; if (acctAdded && !S.demo) A.saveMeta();
       if (!S.items.length && S.vouchers.some((v) => v.type === 'sale' || v.type === 'purchase')) { if (E.syncAll(S)) A.saveMeta(); }

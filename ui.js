@@ -529,6 +529,54 @@
     return '<div class="tiles t3">' + tile('TDS receivable', '₹ ' + fmt(E.balanceAt(A.idx, 'a:tds_rec', to)), 'Deducted by customers, claim in your return') + tile('TDS payable', '₹ ' + fmt(-E.balanceAt(A.idx, 'a:tds_pay', to)), 'Deducted by you, deposit with the government', '') + tile('TAN', S.tax.tan ? '<span class="mono">' + esc(S.tax.tan) + '</span>' : '<span class="muted">Not set</span>', '') + '</div>' + panel('TDS entries · ' + fyTxt() + ' (receivable ₹ ' + fmt(rec) + ' · payable ₹ ' + fmt(pay) + ')', tb);
   }
   A.taxBody = taxBody;
+
+  // ---------- Bank reconciliation ----------
+  const banks = () => A.S.accounts.filter((a) => a.group === 'Bank Accounts');
+  A.rc = function () {
+    const rc = A.ui.rc || (A.ui.rc = { acct: '', asOn: '', filter: 'pending' }), bs = banks();
+    if (!rc.acct || !bs.some((b) => b.id === rc.acct)) rc.acct = bs.length ? bs[0].id : '';
+    const r = E.fyRange(A.ui.fy); if (!rc.asOn || rc.asOn < r.from || rc.asOn > r.to) rc.asOn = today() < r.from ? r.from : today() > r.to ? r.to : today();
+    return rc;
+  };
+  A.pages.recon = function () {
+    const rc = A.rc(), bs = banks();
+    if (!bs.length) return pageHead('Bank Reconciliation', 'Match your books with the bank statement', '') + panel('', empty('Add a ledger in the group “Bank Accounts” first (Setup → Ledgers).'));
+    const sm = E.reconSummary(A.S, rc.acct, rc.asOn), n = (x) => '<td class="n">' + fmt(x) + '</td>';
+    let ents = sm.entries; if (rc.filter === 'pending') ents = ents.filter((e) => !e.done); else if (rc.filter === 'cleared') ents = ents.filter((e) => e.done);
+    const rows = ents.map((e) => { const v = A.S.vouchers.find((x) => x.id === e.vid) || {}; return '<tr class="' + (e.done ? 'dim' : '') + '"><td><input type="checkbox" data-act="rcTick" data-k="' + esc(e.key) + '" data-d="' + e.date + '" ' + (e.cleared ? 'checked' : '') + ' aria-label="Cleared in bank"></td><td>' + fdate(e.date) + '</td><td>' + viewBtn(e.vid, e.no) + '</td><td>' + esc(voucherParticulars(v)) + (e.refNo ? ' <span class="muted">· ' + esc(e.refNo) + '</span>' : '') + '</td><td class="n">' + (e.dr ? fmt(e.dr) : '') + '</td><td class="n">' + (e.cr ? fmt(e.cr) : '') + '</td><td>' + (e.cleared ? '<input type="date" data-f="rcDate" data-k="' + esc(e.key) + '" value="' + e.cleared + '" aria-label="Date in bank">' : '') + '</td></tr>'; }).join('');
+    const table = rows ? '<div class="scroll"><table class="tbl compact"><thead><tr><th></th><th>Date</th><th>Voucher</th><th>Particulars</th><th class="n">Deposit</th><th class="n">Withdrawal</th><th>Cleared on</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : empty(rc.filter === 'pending' ? 'Everything up to ' + fdate(rc.asOn) + ' is cleared.' : 'No entries.');
+    const st = A.ui.stmt && A.ui.stmt.acct === rc.acct ? A.ui.stmt : null;
+    const stPanel = st ? panel('Bank statement import · ' + st.name, '<p class="muted">' + st.total + ' lines read, <b>' + st.matched + '</b> matched with your books, <b>' + st.un.length + '</b> not found in books.</p>' + (st.un.length ? '<div class="scroll"><table class="tbl compact"><thead><tr><th>Date</th><th>Description</th><th>Ref</th><th class="n">Deposit</th><th class="n">Withdrawal</th></tr></thead><tbody>' + st.un.map((x) => '<tr><td>' + fdate(x.date) + '</td><td>' + esc(x.desc) + '</td><td>' + esc(x.ref) + '</td><td class="n">' + (x.dep ? fmt(x.dep) : '') + '</td><td class="n">' + (x.wd ? fmt(x.wd) : '') + '</td></tr>').join('') + '</tbody></table></div><p class="muted sm">These are in the bank but not in your books (charges, interest, missed entries). Record them as a receipt, payment, expense or contra entry, then match again.</p>' : '')) : '';
+    const bsel = '<select data-f="rcAcct" aria-label="Bank account">' + opts(bs.map((b) => [b.id, b.name]), rc.acct) + '</select>';
+    const diff = sm.diff === null ? '' : Math.abs(sm.diff) < 0.005 ? chip('Reconciled', 'good') : chip('Difference ₹ ' + fmt(Math.abs(sm.diff)), 'bad');
+    return pageHead('Bank Reconciliation', 'Tick what the bank has cleared · ' + fyTxt(), '<button type="button" class="btn" data-act="rcImport">⇧ Import bank statement</button><input type="file" id="rcFile" accept=".csv,.txt,text/csv" hidden><button type="button" class="btn" data-act="rcBrs">Download BRS</button>')
+      + '<div class="filters">' + bsel + '<label class="inl">As on <input type="date" data-f="rcAsOn" value="' + rc.asOn + '"></label><select data-f="rcFilter" aria-label="Show">' + opts([['pending', 'Not yet cleared'], ['all', 'All entries'], ['cleared', 'Cleared only']], rc.filter) + '</select></div>'
+      + '<div class="tiles t4">' + tile('Balance as per books', '₹ ' + fmt(sm.books), 'Ledger balance on ' + fdate(rc.asOn)) + tile('Less: deposits not in bank', '₹ ' + fmt(sm.uncDr), 'Received, bank has not credited yet') + tile('Add: payments not cleared', '₹ ' + fmt(sm.uncCr), 'Cheques issued, not presented') + tile('Balance as per bank', '₹ ' + fmt(sm.bank), 'Should match your statement') + '</div>'
+      + panel('Check with your statement', '<div class="row"><label class="inl">Closing balance on bank statement ₹ <input type="number" step="0.01" data-f="rcStmtBal" value="' + (sm.stmtBal === null ? '' : sm.stmtBal) + '" placeholder="as printed"></label> ' + diff + '</div>' + (sm.diff !== null && Math.abs(sm.diff) >= 0.005 ? '<p class="muted sm">Difference means an entry is missing or wrongly ticked. Import the statement to see lines that are not in your books.</p>' : ''))
+      + stPanel
+      + panel('Entries in ' + esc(A.S.accounts.find((a) => a.id === rc.acct).name), table, '<button type="button" class="btn sm" data-act="rcAll">Tick all shown</button><button type="button" class="btn sm" data-act="rcNone">Untick all shown</button>');
+  };
+  A.brsCsv = function () {
+    const rc = A.rc(), sm = E.reconSummary(A.S, rc.acct, rc.asOn), f2 = (x) => r2(x).toFixed(2), nm = A.S.accounts.find((a) => a.id === rc.acct).name;
+    const rows = [['Bank reconciliation statement', nm, 'as on ' + rc.asOn], [], ['Balance as per books', f2(sm.books)], ['Less: deposits not yet credited by bank', f2(sm.uncDr)], ['Add: payments not yet cleared by bank', f2(sm.uncCr)], ['Balance as per bank', f2(sm.bank)]];
+    if (sm.stmtBal !== null) rows.push(['Balance as per bank statement', f2(sm.stmtBal)], ['Difference', f2(sm.diff)]);
+    rows.push([], ['Uncleared entries'], ['Date', 'Voucher', 'Particulars', 'Deposit', 'Withdrawal']);
+    sm.entries.filter((e) => !e.done).forEach((e) => { const v = A.S.vouchers.find((x) => x.id === e.vid) || {}; rows.push([e.date, e.no, voucherParticulars(v), e.dr ? f2(e.dr) : '', e.cr ? f2(e.cr) : '']); });
+    return rows;
+  };
+
+  // ---------- Fixed assets & depreciation ----------
+  A.pages.assets = function () {
+    const sy = A.ui.fy, reg = E.assetRegister(A.S, sy), rows = reg.rows.filter((r) => r.active || r.close > 0 || r.dep > 0), n = (x) => '<td class="n">' + fmt(x) + '</td>';
+    const gross = r2(reg.rows.reduce((t, r) => t + (r.asset.purchaseDate <= E.fyRange(sy).to ? r.cost : 0), 0)), acc = r2(reg.rows.reduce((t, r) => t + r.accOpen + r.dep, 0)), net = r2(reg.rows.reduce((t, r) => t + r.close, 0));
+    const pending = reg.rows.filter((r) => r.dep > 0.004 && r.posted === 0).length;
+    const body = A.S.assets.length ? '<div class="scroll"><table class="tbl"><thead><tr><th>Asset</th><th>Ledger</th><th>Bought</th><th>Method</th><th class="n">Cost</th><th class="n">Depn. up to start</th><th class="n">Depn. this year</th><th class="n">Book value</th><th>Status</th><th></th></tr></thead><tbody>'
+      + reg.rows.map((r) => { const a = r.asset, ac = A.S.accounts.find((x) => x.id === a.acct); return '<tr><td><b>' + esc(a.name) + '</b>' + (a.disposedDate ? ' ' + chip('Sold ' + fdate(a.disposedDate), '') : '') + '</td><td>' + esc(ac ? ac.name : '— not linked —') + '</td><td>' + fdate(a.purchaseDate) + '</td><td>' + (a.method === 'SLM' ? 'Straight line' : 'Written down') + ' ' + num(a.rate) + '%</td>' + n(r.cost) + n(r.accOpen) + n(r.dep) + n(r.close) + '<td>' + (r.dep <= 0.004 && !r.posted ? '' : r.posted > 0 ? chip('Posted', 'good') : chip('Not posted', 'warn')) + '</td><td><div class="ra"><button type="button" class="lnk" data-act="assetEdit" data-id="' + a.id + '">Edit</button><button type="button" class="lnk dng" data-act="assetDel" data-id="' + a.id + '">Delete</button></div></td></tr>'; }).join('') + '<tr class="tot"><td colspan="4"><b>Total</b></td>' + n(gross) + n(reg.rows.reduce((t, r) => t + r.accOpen, 0)) + n(reg.total) + n(net) + '<td colspan="2"></td></tr></tbody></table></div>' : empty('No assets yet. Add your furniture, computers, machinery or vehicles to calculate depreciation.');
+    return pageHead('Fixed Assets', 'Register and yearly depreciation · ' + fyTxt(), '<button type="button" class="btn pri" data-act="assetAdd">＋ Add asset</button><button type="button" class="btn" data-act="depPost">Post depreciation</button>')
+      + '<div class="tiles t4">' + tile('Gross block', '₹ ' + fmt(gross), 'Cost of assets') + tile('Depreciation this year', '₹ ' + fmt(reg.total), pending ? pending + ' asset' + (pending > 1 ? 's' : '') + ' not posted yet' : (reg.total ? 'All posted' : 'Nothing due'), pending ? 'neg' : '') + tile('Accumulated depreciation', '₹ ' + fmt(acc), 'Till end of ' + fyTxt()) + tile('Net block (book value)', '₹ ' + fmt(net), 'After depreciation') + '</div>'
+      + panel('Asset register', body)
+      + '<div class="note">Depreciation is posted as a journal: debit <b>Depreciation</b>, credit the asset’s ledger, so the ledger shows the written-down value. The cost itself must already be in that ledger (opening balance, or tick “Record the purchase now” when adding the asset; if the bill has GST, enter it as a purchase bill instead). Assets bought part-way through a year are charged for the days owned.</div>';
+  };
   A.gstMonth = function () {
     const ms = E.fyMonths(A.ui.fy).map((m) => m.key);
     if (!A.ui.gstMonth || ms.indexOf(A.ui.gstMonth) < 0) { const t = today().slice(0, 7); A.ui.gstMonth = ms.indexOf(t) >= 0 ? t : ms[ms.length - 1]; }
@@ -702,6 +750,7 @@
     ['Stock', [['items', 'Inventory']]],
     ['Parties', [['parties', 'Party Profiles'], ['ledger', 'Party Ledger'], ['debtors', 'Sundry Debtors'], ['creditors', 'Sundry Creditors']]],
     ['Statements', [['pnl', 'Profit & Loss'], ['balance-sheet', 'Balance Sheet'], ['trial-balance', 'Trial Balance']]],
+    ['Accounts', [['recon', 'Bank Reconciliation'], ['assets', 'Fixed Assets']]],
     ['Compliance', [['taxation', 'Taxation (GST, TDS)']]],
     ['Setup', [['company', 'Company Profile'], ['accounts', 'Ledgers'], ['tally', 'Import from Tally'], ['data', 'Backup & Data'], ['security', 'Security']]],
   ];
@@ -710,6 +759,8 @@
     dashboard: '<rect x="3" y="3" width="7" height="9" rx="1.6"/><rect x="14" y="3" width="7" height="5" rx="1.6"/><rect x="14" y="12" width="7" height="9" rx="1.6"/><rect x="3" y="16" width="7" height="5" rx="1.6"/>',
     sales: '<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.2"/>',
     purchases: '<path d="M6 7h12l1 13H5L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/>',
+    recon: '<path d="M4 7h16M4 12h10M4 17h7"/><path d="M16 15l2 2 3-4"/>',
+    assets: '<rect x="3" y="10" width="18" height="10" rx="1.6"/><path d="M7 10V6a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v4"/>',
     po: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/>',
     cnotes: '<path d="M9 14l-4-4 4-4"/><path d="M5 10h9a5 5 0 0 1 0 10h-3"/>',
     dnotes: '<path d="M15 14l4-4-4-4"/><path d="M19 10h-9a5 5 0 0 0 0 10h3"/>',

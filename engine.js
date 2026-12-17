@@ -65,6 +65,7 @@
       A('tds_pay', 'TDS Payable', 'Duties & Taxes', 1),
       A('tds_rec', 'TDS Receivable', 'Other Current Assets', 1),
       A('round', 'Round Off', 'Indirect Expenses', 1),
+      A('depreciation', 'Depreciation', 'Indirect Expenses', 1),
       A('capital', 'Capital Account', 'Capital Account', 1),
       A('fixed', 'Furniture & Equipment', 'Fixed Assets'),
       A('advances', 'Loans & Advances (Asset)', 'Other Current Assets'),
@@ -93,6 +94,8 @@
     const sy = fyStartYear(todayISO);
     return {
       v: 1,
+      recon: {},
+      assets: [],
       booksFrom: fyRange(sy).from,
       company: {
         name: 'Sahara & Associates', legalName: '', constitution: '', address: '', city: '', state: 'Haryana', stateCode: '06', pin: '',
@@ -708,6 +711,141 @@
       ['ITC carried forward', f(t.carry.i), f(t.carry.c), f(t.carry.s), f(t.carry.i + t.carry.c + t.carry.s)]]);
   }
 
+  // ---------- bank reconciliation ----------
+  /** Every posting on one ledger as a line the bank can clear. Opening balance is treated as already cleared. */
+  function bankEntries(state, acctId, asOf) {
+    const key = 'a:' + acctId, out = [];
+    (state.vouchers || []).slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.ts || 0) - (b.ts || 0))).forEach((v) => {
+      if (asOf && v.date > asOf) return;
+      postingsOf(v).forEach((p, i) => { if (p.acct === key) out.push({ key: v.id + ':' + i, vid: v.id, date: v.date, no: v.no, type: v.type, refNo: v.refNo || '', dr: p.dr, cr: p.cr }); });
+    });
+    return out;
+  }
+  function reconSummary(state, acctId, asOf) {
+    const acct = (state.accounts || []).find((a) => a.id === acctId) || {}, r = (state.recon && state.recon[acctId]) || {}, cl = r.cleared || {};
+    const open = (acct.openingType === 'Cr' ? -1 : 1) * num(acct.opening), ents = bankEntries(state, acctId, asOf);
+    const isCleared = (e) => cl[e.key] && cl[e.key] <= asOf;
+    let books = open, depT = 0, chqT = 0;
+    ents.forEach((e) => { books += e.dr - e.cr; if (!isCleared(e)) { depT += e.dr; chqT += e.cr; } });
+    const bank = r2(books - depT + chqT);
+    return { opening: r2(open), books: r2(books), uncDr: r2(depT), uncCr: r2(chqT), bank, entries: ents.map((e) => Object.assign({ cleared: cl[e.key] || '', done: !!isCleared(e) }, e)), stmtBal: r.stmtBal === undefined || r.stmtBal === '' ? null : num(r.stmtBal), diff: r.stmtBal === undefined || r.stmtBal === '' ? null : r2(num(r.stmtBal) - bank) };
+  }
+
+  const MON3 = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+  function parseDate(x) {
+    const t = String(x == null ? '' : x).trim().replace(/\s+/g, ' ');
+    if (!t) return '';
+    let m, d, mo, y;
+    if ((m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/.exec(t))) { y = +m[1]; mo = +m[2]; d = +m[3]; }
+    else if ((m = /^(\d{1,2})[-/. ]([A-Za-z]{3})[A-Za-z]*[-/. ,]+(\d{2,4})/.exec(t))) { d = +m[1]; mo = MON3[m[2].toLowerCase()] || 0; y = +m[3]; }
+    else if ((m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})/.exec(t))) { d = +m[1]; mo = +m[2]; y = +m[3]; }
+    else return '';
+    if (y < 100) y += 2000;
+    if (!(mo >= 1 && mo <= 12 && d >= 1 && d <= 31)) return '';
+    return y + '-' + pad(mo, 2) + '-' + pad(d, 2);
+  }
+  const parseAmt = (x) => { const t = String(x == null ? '' : x).replace(/[₹,\s]/g, '').replace(/^\((.*)\)$/, '-$1'); const n = parseFloat(t); return isNaN(n) ? 0 : n; };
+  function csvRows(text) {
+    const rows = []; let row = [], cur = '', q = false; const t = String(text).replace(/^\ufeff/, '');
+    const delim = (t.split('\n')[0].match(/\t/g) || []).length > (t.split('\n')[0].match(/,/g) || []).length ? '\t' : ',';
+    for (let i = 0; i < t.length; i++) {
+      const c = t[i];
+      if (q) { if (c === '"') { if (t[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
+      else if (c === '"') q = true;
+      else if (c === delim) { row.push(cur); cur = ''; }
+      else if (c === '\n' || c === '\r') { if (c === '\r' && t[i + 1] === '\n') i++; row.push(cur); if (row.some((x) => x.trim() !== '')) rows.push(row); row = []; cur = ''; }
+      else cur += c;
+    }
+    row.push(cur); if (row.some((x) => x.trim() !== '')) rows.push(row);
+    return rows;
+  }
+  /** Reads a bank statement CSV (any column order) into {date, desc, ref, dep, wd, bal} rows. */
+  function parseStatement(text) {
+    const rows = csvRows(text); let hi = -1, col = {};
+    for (let i = 0; i < Math.min(rows.length, 30); i++) {
+      const h = rows[i].map((x) => x.trim().toLowerCase());
+      const find = (re) => h.findIndex((x) => re.test(x));
+      const d = find(/^(txn\s*date|transaction\s*date|value\s*date|post(ing)?\s*date|date)$|date/);
+      const w = find(/withdraw|debit|dr\b|paid out|money out/), c = find(/deposit|credit|cr\b|paid in|money in/), a = find(/^amount|amount\s*\(|txn amount/);
+      if (d >= 0 && (w >= 0 || c >= 0 || a >= 0)) {
+        hi = i; col = { date: d, wd: w, dep: c, amt: a, desc: find(/narration|description|particular|remark|details/), ref: find(/chq|cheque|ref|utr|instrument/), bal: find(/balance/), type: find(/^(dr\/cr|type|cr\/dr)$/) };
+        break;
+      }
+    }
+    if (hi < 0) return { rows: [], error: 'Could not find the Date and Debit/Credit columns in this file.' };
+    const out = [];
+    rows.slice(hi + 1).forEach((r) => {
+      const date = parseDate(r[col.date]); if (!date) return;
+      let wd = col.wd >= 0 ? Math.abs(parseAmt(r[col.wd])) : 0, dep = col.dep >= 0 ? Math.abs(parseAmt(r[col.dep])) : 0;
+      if (col.amt >= 0 && !wd && !dep) {
+        const a = parseAmt(r[col.amt]), ty = col.type >= 0 ? String(r[col.type]).trim().toLowerCase() : '';
+        if (/^(dr|d|debit|w)/.test(ty)) wd = Math.abs(a); else if (/^(cr|c|credit|dep)/.test(ty)) dep = Math.abs(a); else if (a < 0) wd = -a; else dep = a;
+      }
+      if (!wd && !dep) return;
+      out.push({ date, desc: col.desc >= 0 ? String(r[col.desc] || '').trim() : '', ref: col.ref >= 0 ? String(r[col.ref] || '').trim() : '', dep: r2(dep), wd: r2(wd), bal: col.bal >= 0 && String(r[col.bal] || '').trim() !== '' ? parseAmt(r[col.bal]) : null });
+    });
+    return { rows: out, error: out.length ? '' : 'No transactions found in this file.' };
+  }
+  /** Pairs statement lines with ledger entries of the same amount and side, nearest date first (cheque numbers win). */
+  function matchStatement(entries, stmt, days) {
+    days = days == null ? 7 : days;
+    const used = new Set(), matched = [], un = [];
+    const free = entries.filter((e) => !e.done);
+    stmt.forEach((s, si) => {
+      const amt = s.dep || s.wd, isDep = !!s.dep; let best = null, bs = 1e9;
+      free.forEach((e) => {
+        if (used.has(e.key) || (isDep ? e.dr : e.cr) !== amt) return;
+        const dd = Math.abs(daysBetween(e.date, s.date));
+        const refHit = e.refNo && s.ref + ' ' + s.desc !== ' ' && (String(s.ref + ' ' + s.desc).toLowerCase().includes(String(e.refNo).toLowerCase()));
+        if (dd > days && !refHit) return;
+        const sc = (refHit ? -100 : 0) + dd;
+        if (sc < bs) { bs = sc; best = e; }
+      });
+      if (best) { used.add(best.key); matched.push({ si, key: best.key, date: s.date }); } else un.push(si);
+    });
+    return { matched, unmatched: un };
+  }
+
+  // ---------- fixed assets & depreciation ----------
+  /** Year-by-year schedule for one asset up to financial year `upto`. WDV: rate on the written-down value, SLM: rate on (cost - residual). Part-year assets are pro-rated by days. */
+  function assetSchedule(asset, upto, booksFrom) {
+    const cost = num(asset.cost), res = Math.max(0, num(asset.residual)), rate = num(asset.rate) / 100, rows = [];
+    if (!asset.purchaseDate || !(cost > 0)) return rows;
+    const first = Math.max(fyStartYear(asset.purchaseDate), booksFrom ? fyStartYear(booksFrom) : 0);
+    let wdv = cost - num(asset.accDep);
+    for (let y = first; y <= upto; y++) {
+      const r = fyRange(y), start = asset.purchaseDate > r.from ? asset.purchaseDate : r.from;
+      let end = asset.disposedDate && asset.disposedDate < r.to ? asset.disposedDate : r.to;
+      if (asset.disposedDate && asset.disposedDate < r.from) break;
+      const yd = daysBetween(r.from, r.to) + 1, used = start > end ? 0 : daysBetween(start, end) + 1, f = used / yd;
+      let dep = asset.method === 'SLM' ? (cost - res) * rate * f : (y === first && asset.purchaseDate >= r.from ? cost : wdv) * rate * f;
+      dep = Math.max(0, Math.min(dep, wdv - res)); dep = r2(dep);
+      rows.push({ sy: y, open: r2(wdv), dep, close: r2(wdv - dep), days: used });
+      wdv = r2(wdv - dep);
+    }
+    return rows;
+  }
+  /** Register for one year: opening / addition / depreciation / closing book value per asset, plus depreciation already posted. */
+  function assetRegister(state, sy) {
+    const posted = (state.vouchers || []).filter((v) => v.type === 'journal' && v.dep && v.dep.sy === sy);
+    const postedAmt = new Map(); posted.forEach((v) => (v.dep.items || []).forEach((i) => postedAmt.set(i.assetId, (postedAmt.get(i.assetId) || 0) + num(i.amt))));
+    const rows = (state.assets || []).map((a) => {
+      const sch = assetSchedule(a, sy, state.booksFrom), cur = sch.find((x) => x.sy === sy), prev = sch.filter((x) => x.sy < sy).reduce((t, x) => t + x.dep, 0);
+      const inYear = a.purchaseDate >= fyRange(sy).from && a.purchaseDate <= fyRange(sy).to;
+      return { asset: a, cost: num(a.cost), accOpen: r2(num(a.accDep) + prev), dep: cur ? cur.dep : 0, open: cur ? cur.open : 0, close: cur ? cur.close : (a.purchaseDate > fyRange(sy).to ? 0 : r2(num(a.cost) - num(a.accDep) - prev)), added: inYear, posted: r2(postedAmt.get(a.id) || 0), active: !!cur };
+    });
+    return { rows, posted, total: r2(rows.reduce((t, r) => t + r.dep, 0)), totalPosted: r2(rows.reduce((t, r) => t + r.posted, 0)) };
+  }
+  /** The journal that books the year's depreciation: Dr Depreciation, Cr each asset ledger. */
+  function buildDepreciationJournal(state, sy, date, no) {
+    const reg = assetRegister(state, sy), items = reg.rows.filter((r) => r.dep > 0.004 && r.posted === 0 && r.asset.acct).map((r) => ({ assetId: r.asset.id, amt: r.dep }));
+    if (!items.length) return null;
+    const by = new Map(); items.forEach((i) => { const a = state.assets.find((x) => x.id === i.assetId); by.set(a.acct, r2((by.get(a.acct) || 0) + i.amt)); });
+    const total = r2(items.reduce((t, i) => t + i.amt, 0));
+    const entries = [{ acct: 'a:depreciation', dr: total, cr: 0 }].concat([...by].map(([acct, amt]) => ({ acct: 'a:' + acct, dr: 0, cr: amt })));
+    return { id: 'v' + uid(), ts: Date.now(), type: 'journal', date, no, entries, narration: 'Depreciation for FY ' + fyLabel(sy), dep: { sy, items } };
+  }
+
   // ---------- misc ----------
   const PREFIX = { sale: 'INV', purchase: 'PUR', receipt: 'RCT', payment: 'PAY', expense: 'EXP', contra: 'CNT', cnote: 'CN', dnote: 'DN', journal: 'JV' };
   const TYPE_LABEL = { sale: 'Sales', purchase: 'Purchase', receipt: 'Receipt', payment: 'Payment', expense: 'Expense', contra: 'Contra', cnote: 'Credit Note', dnote: 'Debit Note', journal: 'Journal' };
@@ -969,6 +1107,6 @@
     postingsOf, buildIndex, nameOf, openingOf, sumRange, balanceAt, ledger,
     allocMap, partyBills, ageing, autoAllocate, partyKind,
     stockOpening, stockClosing, pnl, priorProfit, openingDifference, balanceSheet, trialBalance,
-    ensureAccounts, gstr1, gstr1Json, gstr1Rows, gstr3b, gstr3bRows, gstSummary, rateSummary, hsnSummary, nextNo, nextPoNo, buildPO, validatePO, poProgress, settleOf, voucherAmount, validateVoucher, numToWords, toCSV, sampleData,
+    ensureAccounts, bankEntries, reconSummary, parseDate, parseStatement, matchStatement, assetSchedule, assetRegister, buildDepreciationJournal, gstr1, gstr1Json, gstr1Rows, gstr3b, gstr3bRows, gstSummary, rateSummary, hsnSummary, nextNo, nextPoNo, buildPO, validatePO, poProgress, settleOf, voucherAmount, validateVoucher, numToWords, toCSV, sampleData,
   };
 });
