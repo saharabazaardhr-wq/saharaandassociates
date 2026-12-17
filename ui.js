@@ -832,6 +832,7 @@
   };
   A.refresh = function () { A.idx = E.buildIndex(A.S); A._stats = null; A.chrome(); A.render(); };
   A.go = (r) => { if (location.hash === '#' + r) A.render(); else location.hash = r; };
+  document.getElementById('brandHome').addEventListener('click', () => { document.getElementById('side').classList.remove('open'); if ((location.hash || '#dashboard') === '#dashboard') { A.render(); document.getElementById('main').scrollTo(0, 0); } }); // already on the Dashboard: just refresh and scroll up
   window.addEventListener('hashchange', () => { document.getElementById('side').classList.remove('open'); A.render(); document.getElementById('main').scrollTo(0, 0); });
   A.routeName = routeName;
 })();
