@@ -28,4 +28,5 @@ git checkout main
 git merge --ff-only develop
 git checkout develop
 echo "Version $V is ready: tagged v$V and main now equals develop."
-echo "Next: git push origin develop main v$V   (then deploy the tag to production)"
+echo "Next: git push origin develop main   (then deploy the new main commit to production)"
+echo "Optional: git push origin v$V   (tags may be blocked on some setups)"
