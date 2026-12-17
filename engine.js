@@ -34,6 +34,8 @@
     'Duties & Taxes': { kind: 'real', nature: 'M' },
     'Current Liabilities': { kind: 'real', nature: 'L' },
     'Loans (Liability)': { kind: 'real', nature: 'L' },
+    'Secured Loans': { kind: 'real', nature: 'L' },
+    'Unsecured Loans': { kind: 'real', nature: 'L' },
     'Capital Account': { kind: 'real', nature: 'L' },
     'Sales Accounts': { kind: 'nominal', side: 'income', sec: 'trading' },
     'Direct Income': { kind: 'nominal', side: 'income', sec: 'trading' },
@@ -64,7 +66,7 @@
       A('capital', 'Capital Account', 'Capital Account', 1),
       A('fixed', 'Furniture & Equipment', 'Fixed Assets'),
       A('advances', 'Loans & Advances (Asset)', 'Other Current Assets'),
-      A('loan', 'Unsecured Loan', 'Loans (Liability)'),
+      A('loan', 'Unsecured Loan', 'Unsecured Loans'),
       A('freight_in', 'Freight Inward', 'Direct Expenses'),
       A('wages', 'Wages & Labour', 'Direct Expenses'),
       A('rent', 'Rent', 'Indirect Expenses'),
@@ -376,7 +378,7 @@
     return { d0: r2(d0), diff: r2(d0 + num(state.stock.opening)) };
   }
 
-  const L_ORDER = ['Capital Account', 'Reserves & Surplus', 'Loans (Liability)', 'Current Liabilities', 'Sundry Creditors', 'Advances from Customers', 'Duties & Taxes', 'Bank Accounts', 'Difference in opening balances'];
+  const L_ORDER = ['Capital Account', 'Reserves & Surplus', 'Secured Loans', 'Unsecured Loans', 'Loans (Liability)', 'Current Liabilities', 'Sundry Creditors', 'Advances from Customers', 'Duties & Taxes', 'Bank Accounts', 'Difference in opening balances'];
   const A_ORDER = ['Fixed Assets', 'Closing Stock', 'Sundry Debtors', 'Advances to Suppliers', 'Other Current Assets', 'Duties & Taxes', 'Cash-in-Hand', 'Bank Accounts'];
 
   function balanceSheet(state, idx, sy) {

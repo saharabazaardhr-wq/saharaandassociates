@@ -320,7 +320,7 @@
       const sel = f.counter;
       const mk = (list) => opts(list.map((p) => ['p:' + p.id, p.name]), sel);
       const first = isR ? ['Customer', 'Both', 'Supplier'] : ['Supplier', 'Both', 'Customer'];
-      const okGroups = isR ? ['Capital Account', 'Loans (Liability)', 'Current Liabilities', 'Fixed Assets', 'Other Current Assets', 'Duties & Taxes', 'Direct Income', 'Indirect Income'] : ['Capital Account', 'Loans (Liability)', 'Current Liabilities', 'Fixed Assets', 'Other Current Assets', 'Duties & Taxes'];
+      const okGroups = isR ? ['Capital Account', 'Secured Loans', 'Unsecured Loans', 'Loans (Liability)', 'Current Liabilities', 'Fixed Assets', 'Other Current Assets', 'Duties & Taxes', 'Direct Income', 'Indirect Income'] : ['Capital Account', 'Secured Loans', 'Unsecured Loans', 'Loans (Liability)', 'Current Liabilities', 'Fixed Assets', 'Other Current Assets', 'Duties & Taxes'];
       const other = S.accounts.filter((a) => okGroups.includes(a.group) || 'a:' + a.id === f.counter).map((a) => ['a:' + a.id, a.name + ' · ' + a.group]);
       return '<option value="">Select…</option>' + first.map((t) => (ps.some((p) => p.type === t) ? '<optgroup label="' + (t === 'Both' ? 'Customer and supplier' : t + 's') + '">' + mk(ps.filter((p) => p.type === t)) + '</optgroup>' : '')).join('') + '<optgroup label="Other ledgers">' + opts(other, sel) + '</optgroup>';
     };

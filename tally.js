@@ -143,7 +143,7 @@
     'direct expenses': 'Direct Expenses', 'indirect expenses': 'Indirect Expenses', 'duties & taxes': 'Duties & Taxes', 'fixed assets': 'Fixed Assets',
     'investments': 'Other Current Assets', 'current assets': 'Other Current Assets', 'deposits (asset)': 'Other Current Assets', 'loans & advances (asset)': 'Other Current Assets', 'misc. expenses (asset)': 'Other Current Assets', 'suspense a/c': 'Other Current Assets',
     'stock-in-hand': 'STOCK', 'current liabilities': 'Current Liabilities', 'provisions': 'Current Liabilities',
-    'loans (liability)': 'Loans (Liability)', 'secured loans': 'Loans (Liability)', 'unsecured loans': 'Loans (Liability)', 'capital account': 'Capital Account', 'reserves & surplus': 'Capital Account', 'branch / divisions': 'SKIP',
+    'loans (liability)': 'Loans (Liability)', 'secured loans': 'Secured Loans', 'unsecured loans': 'Unsecured Loans', 'capital account': 'Capital Account', 'reserves & surplus': 'Capital Account', 'branch / divisions': 'SKIP',
   };
 
   // ---------- applying to the books ----------
