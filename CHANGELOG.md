@@ -5,6 +5,10 @@ Write each change under "Unreleased" while you work. `tools/release.sh` turns it
 
 ## Unreleased
 
+(nothing yet)
+
+## 2.4.0 (2026-12-18)
+
 - Theme module: a "Theme" button in the top bar opens a picker with 5 looks: Classic (the original green), Fintech Clean (white cards, indigo), Aurora (soft gradient, frosted glass), Ivory & Gold (premium ivory, navy and gold lines) and Teal Pro (teal, colour bar on each card). Each look changes the whole app: sidebar, cards, buttons, tables, charts, dialogs and the login screen. Also a Mode choice: Auto (follows the device), Light or Dark. The choice applies at once, is saved on that device and is applied before the page paints, so nothing flashes. Print and PDF are not affected. Dark mode keeps its one dark look. On the dashboard the six summary cards sit in one row in the new looks.
 - Click "Sahara & Associates" (the logo and name at the top left) to go to the Dashboard from any page. It is a real link, so Enter works too, and on a phone it also closes the menu.
 
