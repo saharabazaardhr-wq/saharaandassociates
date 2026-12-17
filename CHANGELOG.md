@@ -5,6 +5,7 @@ Write each change under "Unreleased" while you work. `tools/release.sh` turns it
 
 ## Unreleased
 
+- "What's new" release-note window: a small window at the bottom right shows the latest release notes, scrolling from bottom to top. Mouse over it to pause, X to close, and the "★ New" button in the top bar opens it again. It reads CHANGELOG.md, so every release updates it by itself. Hidden on phones and while printing.
 - Shortcut keys now show next to the voucher names, like Tally: in the left menu (Sales F8, Purchases F9, Receipts F6, Payments F5, Contra F4, Journal F7, Credit Notes Ctrl+F8, Debit Notes Ctrl+F9, Purchase Orders Alt+O, Quotations Alt+Q) and beside the page heading of each voucher list. The key tags are hidden on phones.
 - Fixed: the "Go to" list (Alt+G / Ctrl+K) showed labels like "Credit noteCtrl+" for some New voucher entries; now clean names.
 
