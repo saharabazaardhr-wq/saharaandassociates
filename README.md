@@ -48,3 +48,10 @@ Forest-green sidebar with icons and a books-health box, cream background, pastel
 - **Payment reminders** (`#reminders`): overdue customers with their overdue bills; the WhatsApp button opens `wa.me/91<phone>` with an editable message ({name} {overdue} {total} {bills} {company} {upi}). Nothing is sent automatically. The date of the last reminder is kept on the party.
 - **Roles**: Admin (everything + users), Accountant (stored as `user`: enters and edits books), Viewer (read only). Enforced by the database (`sa_can_write()` policies on `sa_docs`) and by the `sa-admin` function; the screen also hides every write button for a viewer.
 - **Activity log** (`#activity`, admin only): table `sa_audit` is filled by a trigger on `sa_docs` with who / when / what for every add, change and delete (company setup is skipped). The trigger swallows its own errors so it can never block saving.
+
+## Version history
+
+- **2.0.0** (Dec 2026): accounting complete: credit/debit notes, journal, GSTR-1/3B, bank reconciliation, fixed assets, quotations, payment reminders, roles, activity log.
+- **1.x**: books, GST invoices, purchase orders, stock, server login and safe copy.
+
+The number is `A.VERSION` in `ui.js`; it shows at the bottom of the left menu. Change it with every release.

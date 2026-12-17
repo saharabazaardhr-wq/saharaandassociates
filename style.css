@@ -393,3 +393,5 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 /* viewer role banner, quotation chips */
 .viewerbar { background: var(--warn-bg); color: var(--warn); text-align: center; font-size: 13px; font-weight: 600; padding: 6px 10px; position: sticky; top: 0; z-index: 60; }
 select.sm { font-size: 12.5px; padding: 3px 6px; }
+
+.sf-v { margin-top: 8px; font-size: 11px; color: var(--muted); letter-spacing: .02em; }
