@@ -866,10 +866,40 @@
     const sy = fyStartYear(date), { from, to } = fyRange(sy);
     let max = 0;
     (state.pos || []).forEach((o) => {
-      if (o.date < from || o.date > to) return;
+      if (o.type === 'quote' || o.date < from || o.date > to) return;
       const m = /(\d+)$/.exec(o.no || ''); if (m) max = Math.max(max, parseInt(m[1], 10));
     });
     return 'PO/' + fyLabel(sy) + '/' + pad(max + 1, 4);
+  }
+  // ---------- quotations (stored beside purchase orders, type 'quote'; no effect on accounts, stock or GST) ----------
+  function nextQuoteNo(state, date) {
+    const sy = fyStartYear(date), { from, to } = fyRange(sy);
+    let max = 0;
+    (state.pos || []).forEach((o) => {
+      if (o.type !== 'quote' || o.date < from || o.date > to) return;
+      const m = /(\d+)$/.exec(o.no || ''); if (m) max = Math.max(max, parseInt(m[1], 10));
+    });
+    return 'QT/' + fyLabel(sy) + '/' + pad(max + 1, 4);
+  }
+  function buildQuote(state, base) { return buildInvoice(state, Object.assign({}, base, { type: 'quote' })); }
+  function validateQuote(state, o) {
+    const e = [];
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(o.date || '')) e.push('Enter a valid quotation date.');
+    if (o.expected && !/^\d{4}-\d{2}-\d{2}$/.test(o.expected)) e.push('Enter a valid "valid until" date.');
+    else if (o.expected && o.date && o.expected < o.date) e.push('"Valid until" cannot be before the quotation date.');
+    if (!o.no) e.push('Quotation number is required.');
+    else if ((state.pos || []).some((x) => x.no === o.no && x.id !== o.id)) e.push('Number ' + o.no + ' is already used. Change it.');
+    if (!o.partyId) e.push('Select a customer.');
+    if (!(o.lines || []).some((l) => num(l.qty) > 0)) e.push('Add at least one item with quantity.');
+    return e;
+  }
+  /** Open / Accepted / Rejected / Expired / Converted. */
+  function quoteStatus(q, todayStr) {
+    if (q.state === 'converted') return 'Converted';
+    if (q.state === 'accepted') return 'Accepted';
+    if (q.state === 'rejected') return 'Rejected';
+    if (q.expected && todayStr && q.expected < todayStr) return 'Expired';
+    return 'Open';
   }
   function buildPO(state, base) { return buildInvoice(state, Object.assign({}, base, { type: 'po' })); }
   function validatePO(state, o) {
@@ -1107,6 +1137,6 @@
     postingsOf, buildIndex, nameOf, openingOf, sumRange, balanceAt, ledger,
     allocMap, partyBills, ageing, autoAllocate, partyKind,
     stockOpening, stockClosing, pnl, priorProfit, openingDifference, balanceSheet, trialBalance,
-    ensureAccounts, bankEntries, reconSummary, parseDate, parseStatement, matchStatement, assetSchedule, assetRegister, buildDepreciationJournal, gstr1, gstr1Json, gstr1Rows, gstr3b, gstr3bRows, gstSummary, rateSummary, hsnSummary, nextNo, nextPoNo, buildPO, validatePO, poProgress, settleOf, voucherAmount, validateVoucher, numToWords, toCSV, sampleData,
+    nextQuoteNo, buildQuote, validateQuote, quoteStatus, ensureAccounts, bankEntries, reconSummary, parseDate, parseStatement, matchStatement, assetSchedule, assetRegister, buildDepreciationJournal, gstr1, gstr1Json, gstr1Rows, gstr3b, gstr3bRows, gstSummary, rateSummary, hsnSummary, nextNo, nextPoNo, buildPO, validatePO, poProgress, settleOf, voucherAmount, validateVoucher, numToWords, toCSV, sampleData,
   };
 });

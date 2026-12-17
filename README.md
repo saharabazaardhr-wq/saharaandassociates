@@ -41,3 +41,10 @@ Transactions > *Purchase Orders* (or ＋ New voucher > Purchase order). Orders a
 
 ## Look and feel
 Forest-green sidebar with icons and a books-health box, cream background, pastel stat cards, serif headings (Fraunces + DM Sans). Dashboard: welcome header with quick add, six KPI cards with mini charts, sales trend, expense donut, top customers, alerts (overdue, payables, out of stock), GST flow and customer overview.
+
+## Quotations, payment reminders, roles and activity log
+
+- **Quotations** (`#quotes`, *New voucher → Quotation*): price offers to customers, numbered `QT/<FY>/0001`, stored beside purchase orders (type `quote`) so they never touch accounts, stock or GST. Statuses: Open, Accepted, Rejected, Expired (past "Valid until"), Converted. **Make invoice** opens a sale invoice pre-filled from the quotation and marks the quotation Converted once the invoice is saved. Print and PDF carry the title QUOTATION and "not a tax invoice".
+- **Payment reminders** (`#reminders`): overdue customers with their overdue bills; the WhatsApp button opens `wa.me/91<phone>` with an editable message ({name} {overdue} {total} {bills} {company} {upi}). Nothing is sent automatically. The date of the last reminder is kept on the party.
+- **Roles**: Admin (everything + users), Accountant (stored as `user`: enters and edits books), Viewer (read only). Enforced by the database (`sa_can_write()` policies on `sa_docs`) and by the `sa-admin` function; the screen also hides every write button for a viewer.
+- **Activity log** (`#activity`, admin only): table `sa_audit` is filled by a trigger on `sa_docs` with who / when / what for every add, change and delete (company setup is skipped). The trigger swallows its own errors so it can never block saving.

@@ -122,6 +122,7 @@
   const typeChip = (t) => chip(E.TYPE_LABEL[t], 't-' + t);
   A.u.tile = tile; A.u.panel = panel; A.u.chip = chip;
   const fyTxt = () => 'FY ' + E.fyLabel(A.ui.fy);
+  A.u.empty = empty; A.u.fyTxt = fyTxt;
   const viewBtn = (id, label) => '<button type="button" class="lnk" data-act="vView" data-id="' + id + '">' + esc(label) + '</button>';
   const partyLink = (id) => { const p = A.idx.partyById.get(id); return p ? '<a href="#party-' + id + '" class="lnk">' + esc(p.name) + '</a>' : '<span class="muted">(deleted party)</span>'; };
 
@@ -210,7 +211,7 @@
     const alRows = odAll.slice(0, 5).map((r) => '<tr><td class="nm">' + partyLink(r.x.p.id) + '</td><td class="n">' + fmt(r.a.overdue) + '</td><td>' + ageChip(r.a) + '</td></tr>').join('');
     const pay5 = payAll.map((x) => ({ x, a: E.ageing(S, A.idx, x.p.id, 'Cr', st.asOf) })).filter((r) => r.a.net > 0.5).sort((a, b) => b.a.net - a.a.net).slice(0, 4);
     let outSt = []; try { const im = E.itemStock(S); outSt = (S.items || []).map((i) => ({ name: i.name, q: (im.get(E.itemKey ? E.itemKey(i.name) : i.name) || {}).onHand })).filter((i) => i.q != null && i.q <= 0).slice(0, 4); } catch (e) { outSt = []; }
-    const poLive = (S.pos || []).map((o) => ({ o, pr: E.poProgress(S, o) })).filter((r) => r.pr.live).sort((a, b) => ((a.o.expected || '9') < (b.o.expected || '9') ? -1 : 1));
+    const poLive = (S.pos || []).filter((o) => o.type !== 'quote').map((o) => ({ o, pr: E.poProgress(S, o) })).filter((r) => r.pr.live).sort((a, b) => ((a.o.expected || '9') < (b.o.expected || '9') ? -1 : 1));
     const alerts = panel('Alerts', '<div class="altsec">Overdue receivables</div>' + (alRows ? '<table class="tbl top5"><thead><tr><th>Party</th><th class="n">Overdue ₹</th><th>Age</th></tr></thead><tbody>' + alRows + '</tbody></table>' : '<div class="empty">No overdue receivables.</div>')
       + (pay5.length ? '<div class="altsec">Largest payables</div><table class="tbl top5"><tbody>' + pay5.map((r) => '<tr><td class="nm">' + partyLink(r.x.p.id) + '</td><td class="n">' + fmt(r.a.net) + '</td></tr>').join('') + '</tbody></table>' : '')
       + (poLive.length ? '<div class="altsec">Purchase orders waiting</div><table class="tbl top5"><tbody>' + poLive.slice(0, 4).map((r) => '<tr><td class="nm"><a href="#po" class="lnk">' + esc(r.o.no) + '</a> <small class="muted">' + esc((A.idx.partyById.get(r.o.partyId) || {}).name || '') + '</small></td><td class="n">' + (r.o.expected ? fdate(r.o.expected) : '—') + '</td><td>' + (r.o.expected && r.o.expected < today() ? '<span class="pill bad">Late</span>' : r.pr.status === 'Partly received' ? '<span class="pill warn">Partly</span>' : '<span class="pill">Open</span>') + '</td></tr>').join('') + '</tbody></table>' : '')
@@ -306,7 +307,7 @@
   function listPOs() {
     const f = A.ui.flt.po || (A.ui.flt.po = { q: '', party: '', status: '' });
     const { from, to } = E.fyRange(A.ui.fy);
-    let rows = (A.S.pos || []).filter((o) => o.date >= from && o.date <= to).map((o) => ({ o, pr: E.poProgress(A.S, o) }));
+    let rows = (A.S.pos || []).filter((o) => o.type !== 'quote' && o.date >= from && o.date <= to).map((o) => ({ o, pr: E.poProgress(A.S, o) }));
     if (f.party) rows = rows.filter((r) => r.o.partyId === f.party);
     if (f.q) { const q = f.q.toLowerCase(); rows = rows.filter((r) => (r.o.no + ' ' + (r.o.refNo || '') + ' ' + (A.idx.partyById.get(r.o.partyId) || {}).name + ' ' + (r.o.narration || '') + ' ' + r.o.lines.map((l) => l.desc).join(' ')).toLowerCase().includes(q)); }
     if (f.status) rows = rows.filter((r) => (f.status === 'live' ? r.pr.live : r.pr.status === f.status));
@@ -746,13 +747,13 @@
   // ---------- shell & router ----------
   const NAV = [
     ['Overview', [['dashboard', 'Dashboard']]],
-    ['Transactions', [['sales', 'Sales'], ['purchases', 'Purchases'], ['po', 'Purchase Orders'], ['receipts', 'Receipts'], ['payments', 'Payments'], ['expenses', 'Expenses'], ['contra', 'Contra'], ['cnotes', 'Credit Notes'], ['dnotes', 'Debit Notes'], ['journals', 'Journal'], ['daybook', 'Day Book']]],
+    ['Transactions', [['quotes', 'Quotations'], ['sales', 'Sales'], ['purchases', 'Purchases'], ['po', 'Purchase Orders'], ['receipts', 'Receipts'], ['payments', 'Payments'], ['expenses', 'Expenses'], ['contra', 'Contra'], ['cnotes', 'Credit Notes'], ['dnotes', 'Debit Notes'], ['journals', 'Journal'], ['daybook', 'Day Book']]],
     ['Stock', [['items', 'Inventory']]],
-    ['Parties', [['parties', 'Party Profiles'], ['ledger', 'Party Ledger'], ['debtors', 'Sundry Debtors'], ['creditors', 'Sundry Creditors']]],
+    ['Parties', [['parties', 'Party Profiles'], ['ledger', 'Party Ledger'], ['debtors', 'Sundry Debtors'], ['reminders', 'Payment Reminders'], ['creditors', 'Sundry Creditors']]],
     ['Statements', [['pnl', 'Profit & Loss'], ['balance-sheet', 'Balance Sheet'], ['trial-balance', 'Trial Balance']]],
     ['Accounts', [['recon', 'Bank Reconciliation'], ['assets', 'Fixed Assets']]],
     ['Compliance', [['taxation', 'Taxation (GST, TDS)']]],
-    ['Setup', [['company', 'Company Profile'], ['accounts', 'Ledgers'], ['tally', 'Import from Tally'], ['data', 'Backup & Data'], ['security', 'Security']]],
+    ['Setup', [['company', 'Company Profile'], ['accounts', 'Ledgers'], ['tally', 'Import from Tally'], ['data', 'Backup & Data'], ['security', 'Security'], ['activity', 'Activity Log']]],
   ];
   const routeName = () => (location.hash || '#dashboard').slice(1) || 'dashboard';
   const IC = {
@@ -761,6 +762,9 @@
     purchases: '<path d="M6 7h12l1 13H5L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/>',
     recon: '<path d="M4 7h16M4 12h10M4 17h7"/><path d="M16 15l2 2 3-4"/>',
     assets: '<rect x="3" y="10" width="18" height="10" rx="1.6"/><path d="M7 10V6a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v4"/>',
+    quotes: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 14l2 2 4-4"/>',
+    reminders: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>',
+    activity: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
     po: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/>',
     cnotes: '<path d="M9 14l-4-4 4-4"/><path d="M5 10h9a5 5 0 0 1 0 10h-3"/>',
     dnotes: '<path d="M15 14l4-4-4-4"/><path d="M19 10h-9a5 5 0 0 0 0 10h3"/>',

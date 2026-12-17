@@ -108,6 +108,7 @@
     },
 
     enqueue(op) {
+      if (A.readOnly) return;
       const S = A.S;
       if (!S) return;
       if (S.demo) { if (!this.demoWarned) { this.demoWarned = true; A.toast('Ye sample data hai, save nahi hoga. Pehle "Start my own books" dabayein.', 'bad'); setTimeout(() => { store.demoWarned = false; }, 8000); } return; }

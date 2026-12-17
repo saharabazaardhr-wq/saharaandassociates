@@ -32,15 +32,15 @@
   function draw() {
     const wrap = document.getElementById('secUsersWrap'); if (!wrap) return;
     if (loadErr) { wrap.innerHTML = U.panel('Users', '<div class="err">' + esc(loadErr) + '</div><p class="muted">Server function abhi tak chalu nahi ya internet band hai.</p>'); return; }
-    if (!isAdmin()) { wrap.innerHTML = U.panel('Users', '<p class="muted">Users sirf admin manage kar sakta hai. Aap ka role: <b>' + esc(me ? me.role : '—') + '</b>.</p>'); return; }
+    if (!isAdmin()) { wrap.innerHTML = U.panel('Users', '<p class="muted">Users sirf admin manage kar sakta hai. Aap ka role: <b>' + esc(me ? (A.ROLE_LABEL[me.role] || me.role) : '—') + '</b>.</p>'); return; }
     const rows = (users || []).map((u) => {
       const self = u.email === (A.cloud.email() || '').toLowerCase();
-      return '<tr><td>' + esc(u.email) + (self ? ' <small class="muted">(aap)</small>' : '') + '</td><td>' + U.chip(u.role === 'admin' ? 'Admin' : 'User', u.role === 'admin' ? 'good' : '') + '</td><td><small class="muted">' + (u.managed ? 'Yahan se bana' : 'Pehle se maujood account') + '</small></td>'
+      return '<tr><td>' + esc(u.email) + (self ? ' <small class="muted">(aap)</small>' : '') + '</td><td>' + U.chip(A.ROLE_LABEL[u.role] || 'Accountant', u.role === 'admin' ? 'good' : u.role === 'viewer' ? 'warn' : '') + '</td><td><small class="muted">' + (u.managed ? 'Yahan se bana' : 'Pehle se maujood account') + '</small></td>'
         + '<td class="n">' + (u.managed ? '<button type="button" class="btn sm" data-act="secReset" data-email="' + esc(u.email) + '">Password reset</button> ' : '')
-        + (self ? '' : '<button type="button" class="btn sm" data-act="secRole" data-email="' + esc(u.email) + '" data-role="' + (u.role === 'admin' ? 'user' : 'admin') + '">' + (u.role === 'admin' ? 'Admin hatayein' : 'Admin banayein') + '</button> <button type="button" class="btn sm dng" data-act="secRemove" data-email="' + esc(u.email) + '">Access hatayein</button>') + '</td></tr>';
+        + (self ? '' : '<select class="sm" data-act="secRoleSel" data-email="' + esc(u.email) + '" aria-label="Role">' + ['admin', 'user', 'viewer'].map((r) => '<option value="' + r + '"' + (u.role === r ? ' selected' : '') + '>' + A.ROLE_LABEL[r] + '</option>').join('') + '</select> <button type="button" class="btn sm dng" data-act="secRemove" data-email="' + esc(u.email) + '">Access hatayein</button>') + '</td></tr>';
     }).join('');
     wrap.innerHTML = U.panel('Users jo books khol sakte hain', '<table class="tbl compact"><thead><tr><th>Email</th><th>Role</th><th>Account</th><th class="n">Actions</th></tr></thead><tbody>' + rows + '</tbody></table>'
-      + '<div class="note">Admin naye user bana sakta hai, password reset kar sakta hai aur access hata sakta hai. Access hatane se login account delete nahi hota, sirf in books ka access band hota hai.</div>',
+      + '<div class="note">Roles: <b>Admin</b> sab kuch + users; <b>Accountant</b> entries bana aur badal sakta hai; <b>Viewer</b> sirf dekh sakta hai (database bhi uski writes rok deta hai). Admin naye user bana sakta hai, password reset kar sakta hai aur access hata sakta hai. Access hatane se login account delete nahi hota, sirf in books ka access band hota hai.</div>',
       '<button type="button" class="btn pri sm" data-act="secAdd">＋ Naya user</button>');
   }
 
@@ -66,7 +66,7 @@
     const ov = A.openModal({ title: 'Naya user', size: 'md',
       body: '<form id="suForm" autocomplete="off"><div class="err" id="suErr" hidden></div><div class="grid g2">'
         + U.field('Email (login ID)', '<input type="email" id="suEmail" required>', 'w2')
-        + pwField('suPw') + U.field('Role', '<select id="suRole"><option value="user">User</option><option value="admin">Admin (users manage kar sakta hai)</option></select>')
+        + pwField('suPw') + U.field('Role', '<select id="suRole"><option value="user">Accountant (entry aur edit kar sakta hai)</option><option value="viewer">Viewer (sirf dekh sakta hai)</option><option value="admin">Admin (users bhi manage karta hai)</option></select>')
         + '</div></form>',
       foot: '<button type="button" class="btn" data-act="mClose">Cancel</button><button type="button" class="btn pri" id="suGo">User banayein</button>' });
     const go = async () => {
@@ -100,6 +100,10 @@
   A.H.secRole = async (el) => {
     try { await A.cloud.admin('role', { email: el.dataset.email, role: el.dataset.role }); A.toast('Role badal gaya'); await load(); } catch (x) { A.toast(msg(x), 'bad'); }
   };
+  document.addEventListener('change', async (e) => {
+    const el = e.target.closest && e.target.closest('select[data-act="secRoleSel"]'); if (!el) return;
+    try { await A.cloud.admin('role', { email: el.dataset.email, role: el.value }); A.toast('Role badal gaya: ' + (A.ROLE_LABEL[el.value] || el.value)); await load(); } catch (x) { A.toast(msg(x), 'bad'); await load(); }
+  });
   A.H.secRemove = async (el) => {
     const email = el.dataset.email;
     if (!(await A.confirm('<b>' + esc(email) + '</b> ka access hata dein? Ye in books ko nahi khol payega.', 'Access hatayein', true))) return;

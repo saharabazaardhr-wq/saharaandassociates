@@ -183,6 +183,9 @@
   async function history(limit) {
     return rest(H + '?select=hid,coll,id,op,changed_at,changed_by,data&order=changed_at.desc&limit=' + (limit || 40));
   }
+  async function audit(limit) {
+    return rest('sa_audit?select=aid,at,actor,op,coll,id,kind,label,amount&order=at.desc&limit=' + (limit || 100));
+  }
   async function restoreVersion(hid) {
     const rows = await rest(H + '?select=coll,id,data&hid=eq.' + encodeURIComponent(hid) + '&limit=1');
     if (!rows || !rows.length) throw fail('That saved copy was not found.', 'rest');
@@ -195,7 +198,7 @@
   }
 
   A.cloud = {
-    enabled, history, restoreVersion, restoreDeleted,
+    enabled, history, audit, restoreVersion, restoreDeleted,
     email: () => (sess && sess.email) || '',
     hasSession: () => !!sess,
     signOut, changePassword, admin,
