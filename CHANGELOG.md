@@ -5,6 +5,8 @@ Write each change under "Unreleased" while you work. `tools/release.sh` turns it
 
 ## Unreleased
 
+- Data Entry Operator limits are now enforced by the database, not only on screen. An operator can still add and edit vouchers and purchase orders, add a new party and item, and add an expense ledger, but the database now refuses deleting records, editing or deleting an existing party, and changing the company setup, tax details, stock or existing ledgers, even if someone calls the database directly. Admin, Accountant and Viewer are not changed. (Needs the database script supabase/sa_operator_limits.sql, applied when this version goes live.)
+
 (nothing yet)
 
 ## 2.8.0 (2026-12-18)
