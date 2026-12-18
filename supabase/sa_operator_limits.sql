@@ -36,7 +36,7 @@ begin
     if tg_op = 'INSERT' then
       raise exception 'A Data Entry Operator cannot change the company setup.' using errcode = '42501';
     end if;
-    if (old.data - 'items' - 'shards' - 'accounts') is distinct from (new.data - 'items' - 'shards' - 'accounts') then
+    if (old.data - 'items' - 'shards' - 'accounts' - 'lockedUpto' - 'lockLog') is distinct from (new.data - 'items' - 'shards' - 'accounts' - 'lockedUpto' - 'lockLog') then
       raise exception 'A Data Entry Operator cannot change the company setup.' using errcode = '42501';
     end if;
     if exists (
