@@ -32,7 +32,8 @@
   const reorderQty = (it, m) => { const rq = num(it.reorderQty); if (rq > 0) return rq; const mx = num(it.maxQty); return mx > m.onHand ? r2(mx - m.onHand) : 0; };
 
   // ---------- the form ----------
-  A.forms.item = function (id, prefill) {
+  A.forms.item = function (id, prefill, o) {
+    o = o || {};
     if (A.readOnly) { A.readOnlyNotice(); return; }
     const S = A.S;
     const base = { name: '', code: '', barcode: '', group: '', brand: '', kind: 'goods', active: true, hsn: '', taxType: 'taxable', gst: S.tax.defaultGst, cess: '', unit: 'Nos', saleRate: '', purchaseRate: '', mrp: '', openQty: '', minQty: '', maxQty: '', reorderQty: '', location: '', notes: '' };
@@ -78,7 +79,7 @@
         + '</form>',
       foot: (id ? '<button type="button" class="btn dng left" data-act="delItem" data-id="' + id + '"' + (used ? ' disabled title="Used in invoices"' : '') + '>Delete</button>' : '')
         + '<button type="button" class="btn" data-act="mClose">Cancel</button>'
-        + (id ? '' : '<button type="button" class="btn" id="itemSaveNew">Save &amp; add another</button>')
+        + (id || o.onSaved ? '' : '<button type="button" class="btn" id="itemSaveNew">Save &amp; add another</button>')
         + '<button type="button" class="btn pri" id="itemSave">Save item</button>',
     });
     const form = ov.querySelector('#itemForm'), el = (n) => form.elements[n];
@@ -116,6 +117,7 @@
         S.items[S.items.findIndex((x) => x.id === id)] = rec;
       } else { rec.id = 'i' + E.uid(); S.items.push(rec); }
       A.saveMeta(); A.closeModal(); A.refresh(); A.toast('Item saved');
+      if (o.onSaved) o.onSaved(rec);
       if (again) setTimeout(() => A.forms.item(null, { group: rec.group, brand: rec.brand, kind: rec.kind, taxType: rec.taxType, gst: rec.gst, unit: rec.unit }), 60);
     };
     ov.querySelector('#itemSave').addEventListener('click', () => submit(false));

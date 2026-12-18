@@ -472,3 +472,18 @@ a.brand:hover .mono-logo { filter: brightness(1.08); } a.brand:focus-visible { o
 .dclist label { display: flex; gap: 8px; align-items: center; cursor: pointer; } .dclist .mv { display: flex; gap: 4px; } #dashCust h4 { margin: 14px 0 4px; font-size: 13px; }
 @media (max-width: 640px) { .drow.c2 { grid-template-columns: minmax(0, 1fr); } .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .insch .chart .ax { font: 10.5px var(--mono); }
+
+/* ---- item picker (2.6.1) ---- */
+.ipick { position: fixed; z-index: 400; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 14px 40px rgba(8, 18, 24, .28); overflow-y: auto; font-size: 13.5px; }
+.ipick[hidden] { display: none; }
+.ipick .iph, .ipick .ipr { display: grid; grid-template-columns: minmax(0, 1fr) 76px 84px 84px; gap: 8px; align-items: center; padding: 7px 12px; }
+.ipick .iph { position: sticky; top: 0; background: var(--line2); font-size: 11px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); z-index: 1; }
+.ipick .ipr { cursor: pointer; border-top: 1px solid var(--line2); }
+.ipick .ipr.on { background: var(--accent-soft); }
+.ipick .ipm { min-width: 0; } .ipick .ipm b { font-weight: 600; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ipick .ipm small { color: var(--muted); font-size: 11.5px; }
+.ipick mark { background: none; color: var(--accent); font-weight: 700; text-decoration: underline; }
+.ipick .n { text-align: right; font-variant-numeric: tabular-nums; } .ipick .bad { color: var(--bad); }
+.ipick .ipn { padding: 10px 12px; color: var(--muted); font-size: 12.5px; }
+@media (max-width: 640px) { .ipick .iph, .ipick .ipr { grid-template-columns: minmax(0, 1fr) 70px 70px; } .ipick .iph span:nth-child(2), .ipick .ipr > span:nth-child(2) { display: none; } }
+.ipick .ipr.ipnew { display: block; position: sticky; bottom: 0; background: var(--panel); border-top: 2px solid var(--line); color: var(--accent); }
+.ipick .ipr.ipnew.on { background: var(--accent-soft); } .ipick .ipr.ipnew small { display: block; color: var(--muted); font-weight: 400; }
