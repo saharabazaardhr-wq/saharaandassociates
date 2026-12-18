@@ -5,6 +5,10 @@ Write each change under "Unreleased" while you work. `tools/release.sh` turns it
 
 ## Unreleased
 
+(nothing yet)
+
+## 2.7.0 (2026-12-18)
+
 - New user role: Data Entry Operator. In Security > Users, "New user" now offers Admin, Accountant, Data Entry Operator and Viewer, and the role of an existing user can be changed to any of them.
 - A Data Entry Operator sees only the Transactions pages (Quotations, Sales, Purchases, Purchase Orders, Receipts, Payments, Expenses, Contra, Credit and Debit Notes, Journal, Day Book) and Inventory. Dashboard, Parties, Statements, Accounts, Compliance and Setup are hidden, and opening them by link or shortcut returns to Sales. The operator can enter and edit vouchers and add a new party or item from a bill, but cannot delete records, open item profiles, see buy rates and stock value, or change setup, users, backup or import.
 - Viewer role fix: the database now accepts the Viewer and Data Entry Operator roles (earlier it accepted only Admin and Accountant, so creating a Viewer failed).
