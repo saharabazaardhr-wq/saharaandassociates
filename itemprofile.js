@@ -14,7 +14,7 @@
 
   /** GST rate to use on a voucher line for this item (0 unless the item is taxable). */
   A.itemGst = (it) => (it && it.taxType && it.taxType !== 'taxable' ? 0 : num(it && it.gst));
-  A.itemGroups = () => [...new Set((A.S.items || []).map((i) => String(i.group || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  A.itemGroups = () => { const m = new Map(); (A.S.items || []).forEach((i) => { const t = String(i.group || '').trim().replace(/\s+/g, ' '); if (t && !m.has(t.toLowerCase())) m.set(t.toLowerCase(), t); }); return [...m.values()].sort((a, b) => a.localeCompare(b)); };
   A.itemIsService = isSvc;
   const gstText = (it) => (it.taxType && it.taxType !== 'taxable' ? TAXL[it.taxType] : num(it.gst) + '%');
   const stockOf = (mv, it) => mv.get(E.itemKey(it.name)) || { open: 0, inQty: 0, outQty: 0, onHand: 0 };
@@ -40,6 +40,7 @@
     const it = id ? S.items.find((x) => x.id === id) : Object.assign(base, prefill || {});
     if (!it) return;
     const f = Object.assign({}, base, it, { taxType: it.taxType || 'taxable', kind: it.kind || 'goods' });
+    const autoCode = E.nextItemCode(S);
     const key = E.itemKey(it.name);
     const used = id && S.vouchers.some((v) => STOCK_TYPES.includes(v.type) && (v.lines || []).some((l) => E.itemKey(l.desc) === key));
     const sec = (t) => '<h4 class="fsec">' + t + '</h4>';
@@ -50,7 +51,7 @@
         + field('Item name', '<input name="name" value="' + esc(f.name) + '" required>', 'w2')
         + field('Goods or service', '<select name="kind">' + opts([['goods', 'Goods (stock item)'], ['service', 'Service (no stock)']], f.kind) + '</select>')
         + field('Group / category', '<input name="group" list="itGroupList" value="' + esc(f.group) + '" placeholder="e.g. Grocery, Pipes, Stationery">', '', 'Pick one or type a new group')
-        + field('Item code / SKU', '<input name="code" class="mono" value="' + esc(f.code) + '">')
+        + field('Item code (auto)', '<input name="code" class="mono" value="' + esc(f.code || autoCode) + '" readonly aria-readonly="true">', '', 'Made automatically, 6 digits. One item has one code. Search by it in bills.')
         + field('Barcode', '<input name="barcode" class="mono" inputmode="numeric" value="' + esc(f.barcode) + '">')
         + field('Brand', '<input name="brand" value="' + esc(f.brand) + '">')
         + field('Status', '<select name="active">' + opts([['1', 'Active'], ['0', 'Inactive (hidden in vouchers)']], f.active === false ? '0' : '1') + '</select>')
@@ -115,7 +116,7 @@
       if (id) {
         if (E.itemKey(it.name) !== E.itemKey(d.name)) S.vouchers.forEach((v) => { if (STOCK_TYPES.includes(v.type) && (v.lines || []).some((l) => E.itemKey(l.desc) === key)) { v.lines.forEach((l) => { if (E.itemKey(l.desc) === key) l.desc = d.name; }); A.store.enqueue({ kind: 'voucher', id: v.id }); } });
         S.items[S.items.findIndex((x) => x.id === id)] = rec;
-      } else { rec.id = 'i' + E.uid(); S.items.push(rec); }
+      } else { rec.id = 'i' + E.uid(); if (!rec.code || S.items.some((x) => String(x.code || '') === rec.code)) rec.code = E.nextItemCode(S); S.items.push(rec); }
       A.saveMeta(); A.closeModal(); A.refresh(); A.toast('Item saved');
       if (o.onSaved) o.onSaved(rec);
       if (again) setTimeout(() => A.forms.item(null, { group: rec.group, brand: rec.brand, kind: rec.kind, taxType: rec.taxType, gst: rec.gst, unit: rec.unit }), 60);
@@ -126,41 +127,89 @@
   };
 
   // ---------- inventory list ----------
+  const NOGRP = '\u0000none';
+  const itemView = () => { if (A.ui.itemView) return A.ui.itemView; let v = ''; try { v = localStorage.getItem('sa_itemview') || ''; } catch (e) { /* private mode */ } return (A.ui.itemView = v === 'flat' ? 'flat' : 'group'); };
   const FILTERS = [['all', 'All'], ['low', 'Low stock'], ['inactive', 'Inactive'], ['incomplete', 'Needs details']];
   A.itemArea = function () {
     const S = A.S, mv = E.itemStock(S), q = (A.ui.itemQ || '').toLowerCase().trim(), g = A.ui.itemG || '', fl = A.ui.itemF || 'all';
     const all = S.items || [];
     const list = all.filter((i) => {
       if (q && ![i.name, i.hsn, i.code, i.barcode, i.group, i.brand].some((x) => String(x || '').toLowerCase().includes(q))) return false;
-      if (g && String(i.group || '') !== g) return false;
+      if (g && String(i.group || '').trim().toLowerCase() !== g.trim().toLowerCase()) return false;
       if (fl === 'low') return ['low', 'out'].includes(stockState(i, stockOf(mv, i)));
       if (fl === 'inactive') return i.active === false;
       if (fl === 'incomplete') return missing(i).length > 0;
       return true;
     }).sort((a, b) => a.name.localeCompare(b.name));
-    let val = 0, lowN = 0;
-    const rows = list.map((i) => {
-      const m = stockOf(mv, i), svc = isSvc(i), st = stockState(i, m), v = svc ? 0 : r2(Math.max(0, m.onHand) * num(i.purchaseRate)); val += v; if (st === 'low' || st === 'out') lowN++;
+    const rowOf = (i) => {
+      const m = stockOf(mv, i), svc = isSvc(i), st = stockState(i, m), v = svc ? 0 : r2(Math.max(0, m.onHand) * num(i.purchaseRate));
       const sub = [i.group, i.code && 'Code ' + i.code, i.brand].filter(Boolean).map(esc).join(' · ');
-      return '<tr' + (i.active === false ? ' class="dim"' : '') + '><td class="b"><a class="lnk" href="#item-' + i.id + '">' + esc(i.name) + '</a>' + (svc ? ' <span class="muted sm">service</span>' : '') + (i.active === false ? ' <span class="muted sm">inactive</span>' : '') + (sub ? '<div class="muted sm">' + sub + '</div>' : '') + '</td>'
+      return { v, low: st === 'low' || st === 'out', html: '<tr class="irow' + (i.active === false ? ' dim' : '') + '"><td class="b"><a class="lnk" href="#item-' + i.id + '">' + esc(i.name) + '</a>' + (svc ? ' <span class="muted sm">service</span>' : '') + (i.active === false ? ' <span class="muted sm">inactive</span>' : '') + (sub ? '<div class="muted sm">' + sub + '</div>' : '') + '</td>'
         + '<td class="mono">' + esc(i.hsn || '—') + '</td><td>' + esc(i.unit || '') + '</td><td class="n">' + gstText(i) + '</td>'
         + '<td class="n">' + (num(i.saleRate) ? fmt(i.saleRate) : '—') + '</td><td class="n">' + (num(i.purchaseRate) ? fmt(i.purchaseRate) : '—') + '</td>'
         + '<td class="n ' + (m.onHand < 0 && !svc ? 'red' : '') + '">' + (svc ? '—' : '<b>' + m.onHand + '</b>') + (st ? '<div>' + stateChip(st) + '</div>' : '') + '</td>'
         + '<td class="n">' + (svc || !num(i.minQty) ? '—' : num(i.minQty)) + '</td><td class="n">' + (svc ? '—' : fmt(v)) + '</td>'
-        + '<td><div class="ra"><button type="button" class="lnk" data-act="editItem" data-id="' + i.id + '">Edit</button></div></td></tr>';
-    }).join('');
+        + '<td><div class="ra"><button type="button" class="lnk" data-act="editItem" data-id="' + i.id + '">Edit</button></div></td></tr>' };
+    };
+    const view = itemView();
+    let val = 0, lowN = 0, body = '', ngroups = 0;
+    if (view === 'flat') {
+      list.forEach((i) => { const r = rowOf(i); val += r.v; if (r.low) lowN++; body += r.html; });
+    } else {
+      // one heading per group; click it to open or close the items under it
+      const gm = new Map();
+      const label = new Map();                         // "Rice" and "rice " are one group
+      list.forEach((i) => { const t = String(i.group || '').trim().replace(/\s+/g, ' '), k = t ? t.toLowerCase() : NOGRP; if (!gm.has(k)) { gm.set(k, []); label.set(k, t); } gm.get(k).push(i); });
+      const keys = [...gm.keys()].sort((x, y) => (x === NOGRP) - (y === NOGRP) || x.localeCompare(y, undefined, { sensitivity: 'base' }));
+      ngroups = keys.length;
+      const auto = !!(q || g || fl !== 'all');           // searching or filtering: show what matched, already open
+      const open = A.ui.itemOpen || (A.ui.itemOpen = {});
+      keys.forEach((k) => {
+        const rs = gm.get(k).map(rowOf), gv = rs.reduce((t, r) => r2(t + r.v), 0), gl = rs.filter((r) => r.low).length, inc = gm.get(k).filter((i) => missing(i).length).length;
+        const isOpen = open[k] === undefined ? auto : open[k];
+        val += gv; lowN += gl;
+        body += '<tr class="grow' + (isOpen ? ' gopen' : '') + '"><td colspan="10"><button type="button" class="gbtn" data-act="itemGrp" data-g="' + esc(k) + '" aria-expanded="' + (isOpen ? 'true' : 'false') + '"><span class="car">' + (isOpen ? '▾' : '▸') + '</span><b class="gn">' + esc(k === NOGRP ? 'No group' : label.get(k)) + '</b>'
+          + '<span class="gc">' + rs.length + ' item' + (rs.length === 1 ? '' : 's') + '</span>'
+          + (gl ? '<span class="gchip bad">' + gl + ' low</span>' : '') + (inc ? '<span class="gchip warn">' + inc + ' need details</span>' : '')
+          + '<span class="gv">₹ ' + fmt(gv) + '</span></button></td></tr>' + (isOpen ? rs.map((r) => r.html).join('') : '');
+      });
+    }
     const none = all.length ? 'No item matches.' : 'No items yet. Add an item once with all its details, or they appear when you make a sale or purchase.';
-    const table = list.length ? '<div class="scroll"><table class="tbl"><thead><tr><th>Item</th><th>HSN</th><th>Unit</th><th class="n">GST</th><th class="n">Sale rate</th><th class="n">Buy rate</th><th class="n">Stock</th><th class="n">Min</th><th class="n">Value ₹</th><th></th></tr></thead><tbody>' + rows + '</tbody><tfoot><tr><td colspan="8">Stock value at purchase rate' + (lowN ? ' · ' + lowN + ' item' + (lowN === 1 ? '' : 's') + ' low' : '') + '</td><td class="n">' + fmt(val) + '</td><td></td></tr></tfoot></table></div>' : '<div class="empty">' + none + '</div>';
+    const head = '<thead><tr><th>Item</th><th>HSN</th><th>Unit</th><th class="n">GST</th><th class="n">Sale rate</th><th class="n">Buy rate</th><th class="n">Stock</th><th class="n">Min</th><th class="n">Value ₹</th><th></th></tr></thead>';
+    const cnt = list.length + ' item' + (list.length === 1 ? '' : 's') + (view === 'group' ? ' in ' + ngroups + ' group' + (ngroups === 1 ? '' : 's') : '');
+    const table = list.length ? '<div class="scroll"><table class="tbl itbl">' + head + '<tbody>' + body + '</tbody><tfoot><tr><td colspan="8">' + cnt + ' · Stock value at purchase rate' + (lowN ? ' · ' + lowN + ' item' + (lowN === 1 ? '' : 's') + ' low' : '') + '</td><td class="n">' + fmt(val) + '</td><td></td></tr></tfoot></table></div>' : '<div class="empty">' + none + '</div>';
     return table + '<div class="note">Stock = opening + purchased − sold, counted across all years. Click an item name for its full profile. It does not change the closing stock value used in Profit &amp; Loss. Enter that on the Profit &amp; Loss page.</div>';
   };
   A.pages.items = function () {
     const groups = A.itemGroups(), g = A.ui.itemG || '', fl = A.ui.itemF || 'all';
     const filt = '<div class="filters"><input type="search" data-f="itemQ" placeholder="Search name, HSN, code, barcode, group or brand" value="' + esc(A.ui.itemQ || '') + '" aria-label="Search items">'
       + (groups.length ? '<select id="itemG" aria-label="Group"><option value="">All groups</option>' + opts(groups, g) + '</select>' : '') + '</div>'
-      + '<div class="segs">' + FILTERS.map((f) => '<button type="button" class="seg ' + (fl === f[0] ? 'on' : '') + '" data-act="itemF" data-v="' + f[0] + '">' + f[1] + '</button>').join('') + '</div>';
-    return pageHead('Inventory', 'One profile per item: group, HSN, GST, rates and stock limits. Click an item to see everything about it.', '<button type="button" class="btn pri" data-act="newItem">＋ New item</button>') + panel('', filt + '<div id="itemArea">' + A.itemArea() + '</div>');
+      + '<div class="segs">' + FILTERS.map((f) => '<button type="button" class="seg ' + (fl === f[0] ? 'on' : '') + '" data-act="itemF" data-v="' + f[0] + '">' + f[1] + '</button>').join('')
+      + '<span class="segsp"></span>' + [['group', 'By group'], ['flat', 'Full list']].map((f) => '<button type="button" class="seg ' + (itemView() === f[0] ? 'on' : '') + '" data-act="itemView" data-v="' + f[0] + '">' + f[1] + '</button>').join('')
+      + (itemView() === 'group' ? '<button type="button" class="seg" data-act="itemOpenAll" data-v="1">Open all</button><button type="button" class="seg" data-act="itemOpenAll" data-v="0">Close all</button>' : '') + '</div>';
+    const nocode = (A.S.items || []).filter((i) => !String(i.code || '').trim()).length;
+    const codeBar = nocode ? '<div class="note imp"><b>' + nocode + ' item' + (nocode === 1 ? '' : 's') + '</b> ' + (nocode === 1 ? 'has' : 'have') + ' no item code yet. <button type="button" class="lnk" data-act="itemCodes">Give each a 6-digit code</button></div>' : '';
+    return pageHead('Inventory', 'One profile per item: group, HSN, GST, rates and stock limits. Click an item to see everything about it.', '<button type="button" class="btn pri" data-act="newItem">＋ New item</button>') + panel('', codeBar + filt + '<div id="itemArea">' + A.itemArea() + '</div>');
   };
   A.H.itemF = (el) => { A.ui.itemF = el.dataset.v; A.render(); };
+  A.H.itemCodes = () => {
+    if (A.readOnly) { A.readOnlyNotice(); return; }
+    const todo = (A.S.items || []).filter((i) => !String(i.code || '').trim()).sort((a, b) => a.name.localeCompare(b.name));
+    todo.forEach((i) => E.ensureItemCode(A.S, i));
+    A.saveMeta(); A.render(); A.toast(todo.length + ' item code' + (todo.length === 1 ? '' : 's') + ' made');
+  };
+  const redraw = () => { const ia = document.getElementById('itemArea'); if (ia) ia.innerHTML = A.itemArea(); };
+  A.H.itemView = (el) => { A.ui.itemView = el.dataset.v === 'flat' ? 'flat' : 'group'; try { localStorage.setItem('sa_itemview', A.ui.itemView); } catch (e) { /* private mode */ } A.render(); };
+  A.H.itemGrp = (el) => {
+    const open = A.ui.itemOpen || (A.ui.itemOpen = {}), k = el.dataset.g, was = el.getAttribute('aria-expanded') === 'true';
+    open[k] = !was; redraw();
+    const b = [...document.querySelectorAll('#itemArea .gbtn')].find((x) => x.dataset.g === k); if (b) b.focus();
+  };
+  A.H.itemOpenAll = (el) => {
+    const open = A.ui.itemOpen = {}, on = el.dataset.v === '1';
+    (A.S.items || []).forEach((i) => { const t = String(i.group || '').trim().replace(/\s+/g, ' '); open[t ? t.toLowerCase() : NOGRP] = on; });
+    redraw();
+  };
   document.addEventListener('change', (e) => { if (e.target.id === 'itemG') { A.ui.itemG = e.target.value; const ia = document.getElementById('itemArea'); if (ia) ia.innerHTML = A.itemArea(); } });
 
   // ---------- profile page ----------

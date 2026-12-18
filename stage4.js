@@ -9,7 +9,7 @@
   // The database also refuses writes from a viewer, this part only makes the screen honest about it.
   // =====================================================================
   A.ROLE_LABEL = { admin: 'Admin', user: 'Accountant', viewer: 'Viewer' };
-  const WRITE_ACTS = ['dueDone', 'newV', 'newVParty', 'vEdit', 'vEdit2', 'vDel', 'vSettle', 'newPO', 'poEdit', 'poEdit2', 'poRecv', 'poRecv2', 'poState', 'poDel',
+  const WRITE_ACTS = ['itemCodes', 'dueDone', 'newV', 'newVParty', 'vEdit', 'vEdit2', 'vDel', 'vSettle', 'newPO', 'poEdit', 'poEdit2', 'poRecv', 'poRecv2', 'poState', 'poDel',
     'newQuote', 'qtEdit', 'qtEdit2', 'qtState', 'qtDel', 'qtConvert', 'qtConvert2', 'newParty', 'editParty', 'delParty', 'newItem', 'editItem', 'delItem',
     'newAcct', 'editAcct', 'delAcct', 'rcTick', 'rcAll', 'rcNone', 'rcImport', 'assetAdd', 'assetEdit', 'assetDel', 'depPost', 'importJSON', 'startFresh',
     'loadSample', 'clearAll', 'histRestore', 'histRestoreAll', 'scanBill', 'tallyRead', 'tallyGo', 'secAdd', 'secReset', 'secRole', 'secRemove', 'ifNewParty'];

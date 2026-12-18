@@ -13,7 +13,7 @@
   const rank = (it, q, toks) => {
     const n = norm(it.name);
     if (!q) return 0;
-    if (n.startsWith(q)) return 0;
+    if (n.startsWith(q) || (q.length >= 3 && (norm(it.code).startsWith(q) || norm(it.barcode) === q))) return 0;
     if (toks.every((t) => n.split(/[\s\-_/.,()]+/).some((w) => w.startsWith(t)))) return 1;
     if (q.length >= 2 && toks.every((t) => n.includes(t))) return 2;
     const words = (n + ' ' + norm(it.code) + ' ' + norm(it.barcode) + ' ' + norm(it.brand) + ' ' + norm(it.group) + ' ' + norm(it.hsn)).split(/[\s\-_/.,()·]+/);
@@ -57,7 +57,7 @@
     const all = find(text), t = text.trim(); rows = all.slice(0, LIMIT);
     const head = rows.length ? '<div class="iph"><span>Item</span><span>HSN</span><span class="n">Stock</span><span class="n">Rate ₹</span></div>' : '<div class="ipn">' + (t ? 'No item matches “' + esc(t) + '”.' : 'No items yet.') + '</div>';
     box.innerHTML = head + rows.map((it, i) =>
-      '<div class="ipr" role="option" data-i="' + i + '"><div class="ipm"><b>' + mark(it.name, text) + '</b>' + (it.sub ? '<small>' + esc(it.sub) + '</small>' : '') + '</div><span class="mono">' + esc(it.hsn || '–') + '</span><span class="n ' + (it.low ? 'bad' : '') + '">' + esc(it.kind === 'service' ? 'Service' : it.stock + ' ' + (it.unit || '')) + '</span><span class="n">' + (it.rate ? esc(A.u.fmt(it.rate)) : '–') + '</span></div>').join('')
+      '<div class="ipr" role="option" data-i="' + i + '"><div class="ipm"><b>' + mark(it.name, text) + '</b>' + (it.code || it.brand || it.group ? '<small>' + (it.code ? '<span class="ipc">' + esc(it.code) + '</span>' : '') + (it.brand ? '<span class="ipb">' + esc(it.brand) + '</span>' : '') + (it.group ? '<span>' + esc(it.group) + '</span>' : '') + '</small>' : '') + '</div><span class="mono">' + esc(it.hsn || '–') + '</span><span class="n ' + (it.low ? 'bad' : '') + '">' + esc(it.kind === 'service' ? 'Service' : it.stock + ' ' + (it.unit || '')) + '</span><span class="n">' + (it.rate ? esc(A.u.fmt(it.rate)) : '–') + '</span></div>').join('')
       + (all.length > rows.length ? '<div class="ipn">' + (all.length - rows.length) + ' more. Type more letters to narrow down.</div>' : '')
       + (A.readOnly ? '' : '<div class="ipr ipnew" role="option" data-i="' + rows.length + '"><b>＋ New item' + (t ? ': “' + esc(t) + '”' : '') + '</b><small>Create it once with HSN, GST and rates. Next time it is found here.</small></div>');
     box.hidden = false;

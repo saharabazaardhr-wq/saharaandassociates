@@ -218,7 +218,7 @@
     D.items.forEach((s) => {
       if (E.findItem(S, s.name)) return;
       const it = { id: 'i' + E.uid(), name: s.name, hsn: s.hsn || '', unit: mapUnit(s.unit), gst: s.gst != null ? snapRate(s.gst) : S.tax.defaultGst, saleRate: 0, purchaseRate: r2(s.openRate), openQty: opt.opening ? s.open : 0 };
-      S.items.push(it); rep.items.added++;
+      it.code = E.nextItemCode(S); S.items.push(it); rep.items.added++;
     });
     const itemGst = (name) => { const it = E.findItem(S, name); const m = D.items.find((x) => x.name.toLowerCase() === String(name).toLowerCase()); return m && m.gst != null ? snapRate(m.gst) : null; };
 

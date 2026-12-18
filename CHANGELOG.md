@@ -7,6 +7,9 @@ Write each change under "Unreleased" while you work. `tools/release.sh` turns it
 
 - Item search in bills, quotations, purchase orders and credit/debit notes is now a proper filtering list under the Description box (like Tally). Type "R" and every item with a word starting with R shows, sorted A to Z, with HSN, stock and rate. It also searches code, barcode, brand and group, and Up/Down + Enter, mouse click or barcode scan + Enter all work. The browser's own long list at the bottom of the screen is gone.
 - "＋ New item" at the bottom of that list opens the item profile with the typed name filled in. After you save, the item is placed on the line with its HSN, GST and rate, and it is found in the list from then on.
+- Inventory now opens grouped: one heading per item group (Dry Fruits, Pulses, Rice, Whole Spices…) showing the number of items, low-stock and needs-details counts and the stock value of that group. Click a heading to open or close the items under it. "Open all" and "Close all" are next to it, and "Full list" brings back the old single list (your choice is remembered). Searching or using a filter opens the matching groups by itself. "Rice" and "rice" are treated as one group.
+- Every item now gets its own 6-digit item code (100001, 100002 …) by itself, whether you make it in Inventory, from the "＋ New item" in a bill, or it is made from a bill line or a Tally import. One item has one code, the code is locked once made, and no two items can share a code. A different brand or pack size is a different item, so it gets its own code. Type the code in a bill (or scan it) and press Enter to pick that item. Items that have no code yet show a bar on Inventory with one button that gives each a code (items that already have a code keep it).
+- The item dropdown in bills now shows the code and the brand of each item in every row, and brand names can be searched.
 
 ## 2.6.0 (2026-12-18)
 

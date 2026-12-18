@@ -298,7 +298,7 @@
       if (id) {
         if (E.itemKey(it.name) !== E.itemKey(d.name)) S.vouchers.forEach((v) => { if ((v.type === 'sale' || v.type === 'purchase') && (v.lines || []).some((l) => E.itemKey(l.desc) === E.itemKey(it.name))) { v.lines.forEach((l) => { if (E.itemKey(l.desc) === E.itemKey(it.name)) l.desc = d.name; }); A.store.enqueue({ kind: 'voucher', id: v.id }); } });
         S.items[S.items.findIndex((x) => x.id === id)] = rec;
-      } else { rec.id = 'i' + E.uid(); S.items.push(rec); }
+      } else { rec.id = 'i' + E.uid(); rec.code = rec.code || E.nextItemCode(S); S.items.push(rec); }
       A.saveMeta(); A.closeModal(); A.refresh(); A.toast('Item saved');
     };
     ov.querySelector('#itemSave').addEventListener('click', submit);
@@ -1013,7 +1013,7 @@
     const k = el.dataset.f, t = el.dataset.t, v = el.value;
     if (A.readOnly && (k === 'rcStmtBal' || k === 'rcDate' || k === 'closingStock')) { if (e.type === 'change') { A.readOnlyNotice(); A.render(); } return; }
     if (k === 'remQ' || k === 'remMin') return;
-    if (k === 'itemQ') { A.ui.itemQ = v; refreshList('item'); }
+    if (k === 'itemQ') { A.ui.itemQ = v; A.ui.itemOpen = {}; refreshList('item'); }
     else if (k === 'partyQ') { A.ui.partyQ = v; refreshList('party'); }
     else if (k === 'ledKey') { A.ui.led.key = v; refreshList('ledger'); }
     else if (k === 'ledFrom') { A.ui.led.from = v; refreshList('ledger'); }

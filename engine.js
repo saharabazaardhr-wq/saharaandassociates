@@ -1010,6 +1010,15 @@
     return p ? { kind: 'party', name: p.name } : null;
   }
   /** Find a stock item by exact name, a look-alike name, item code or barcode. */
+  // One 6-digit code per item (100001, 100002, ...). Never reused, never two items on one code.
+  function nextItemCode(state) {
+    const used = new Set((state.items || []).map((i) => String(i.code || '').trim().toLowerCase()));
+    let n = 100000;
+    (state.items || []).forEach((i) => { const c = String(i.code || '').trim(); if (/^\d{6}$/.test(c) && +c > n) n = +c; });
+    do { n += 1; } while (used.has(String(n)) && n < 999999);
+    return String(n);
+  }
+  function ensureItemCode(state, it) { if (it && !String(it.code || '').trim()) { it.code = nextItemCode(state); return true; } return false; }
   function findItemLoose(state, text) {
     const t = String(text || '').trim(); if (!t) return null;
     const ex = findItem(state, t); if (ex) return ex;
@@ -1061,7 +1070,7 @@
       let it = findItem(state, name) || (canon ? findItemLoose(state, name) : null);
       if (it && it.name !== name) { l.desc = it.name; changed = true; } // look-alike name, code or barcode: use the one item master
       if (!it) {
-        it = { id: 'i' + uid(), name, hsn: l.hsn || '', unit: l.unit || 'Nos', gst: g, saleRate: 0, purchaseRate: 0, openQty: 0 };
+        it = { id: 'i' + uid(), name, code: nextItemCode(state), hsn: l.hsn || '', unit: l.unit || 'Nos', gst: g, saleRate: 0, purchaseRate: 0, openQty: 0 };
         state.items.push(it); changed = true;
       }
       if (!it.hsn && l.hsn) { it.hsn = l.hsn; changed = true; }
@@ -1160,7 +1169,7 @@
   return {
     r2, num, uid, pad, STATES, stateName, GSTIN_RE, PAN_RE, GROUPS, GROUP_ORDER, isNominal, TYPE_LABEL, PREFIX,
     fyStartYear, fyRange, fyLabel, addDays, daysBetween, fyMonths, MONTHS,
-    itemKey, findItem, nameKey, ledgerClash, findItemLoose, dupVoucher, itemStock, itemMoves, syncItems, syncAll, defaultAccounts, defaultState, calcLines, calcExpense, isInterstate, buildInvoice, buildExpense,
+    itemKey, findItem, nextItemCode, ensureItemCode, nameKey, ledgerClash, findItemLoose, dupVoucher, itemStock, itemMoves, syncItems, syncAll, defaultAccounts, defaultState, calcLines, calcExpense, isInterstate, buildInvoice, buildExpense,
     postingsOf, buildIndex, nameOf, openingOf, sumRange, balanceAt, ledger,
     allocMap, partyBills, ageing, autoAllocate, partyKind,
     stockOpening, stockClosing, pnl, priorProfit, openingDifference, balanceSheet, trialBalance,
