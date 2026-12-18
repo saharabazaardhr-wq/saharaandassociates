@@ -5,6 +5,10 @@ Write each change under "Unreleased" while you work. `tools/release.sh` turns it
 
 ## Unreleased
 
+(nothing yet)
+
+## 2.8.0 (2026-12-18)
+
 - New module: Wholesale & Distributor. Menu Stock > Wholesale & Distributor shows, for the financial year, wholesale sales and purchases, cartons and pieces, free pieces, trade discount, scheme discount, free goods value, total scheme benefit and your margin, by trade type, by party and by item, with Download CSV.
 - Party Profile has a new "Trade type": Normal, Wholesale / Distributor, Retail or Supply. Only a Wholesale party gets the distributor bill; every other party keeps the normal bill. A Wholesale party can carry a default trade discount % and scheme discount % that fill each bill line. The trade type shows as a tag in the party list, the party profile and the party ledger, and the party list has a Wholesale filter.
 - Item profile has a new section "Wholesale packing and scheme": pieces per box, pieces per carton, wholesale rate, scheme discount %, and a free-pieces scheme (for example buy 10 cartons, get 12 pieces free). The item page shows stock in cartons and pieces.
