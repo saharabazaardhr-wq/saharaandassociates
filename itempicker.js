@@ -43,9 +43,10 @@
     const r = input.getBoundingClientRect(), vw = window.innerWidth, vh = window.innerHeight;
     const w = Math.min(Math.max(r.width, 460), vw - 16), left = Math.max(8, Math.min(r.left, vw - w - 8));
     const below = vh - r.bottom - 10, above = r.top - 10, up = below < 200 && above > below;
-    box.style.width = w + 'px'; box.style.left = left + 'px';
-    box.style.maxHeight = Math.max(140, Math.min(320, up ? above : below)) + 'px';
-    if (up) { box.style.top = ''; box.style.bottom = (vh - r.top + 4) + 'px'; } else { box.style.bottom = ''; box.style.top = (r.bottom + 4) + 'px'; }
+    const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;     // phone view zooms the page
+    box.style.width = (w / z) + 'px'; box.style.left = (left / z) + 'px';
+    box.style.maxHeight = (Math.max(140, Math.min(320, up ? above : below)) / z) + 'px';
+    if (up) { box.style.top = ''; box.style.bottom = ((vh - r.top + 4) / z) + 'px'; } else { box.style.bottom = ''; box.style.top = ((r.bottom + 4) / z) + 'px'; }
   };
   const close = () => { if (box) box.hidden = true; rows = []; };
   const setHi = (i, scroll) => {

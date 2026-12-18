@@ -144,11 +144,11 @@
     const rowOf = (i) => {
       const m = stockOf(mv, i), svc = isSvc(i), st = stockState(i, m), v = svc ? 0 : r2(Math.max(0, m.onHand) * num(i.purchaseRate));
       const sub = [i.group, i.code && 'Code ' + i.code, i.brand].filter(Boolean).map(esc).join(' · ');
-      return { v, low: st === 'low' || st === 'out', html: '<tr class="irow' + (i.active === false ? ' dim' : '') + '"><td class="b"><a class="lnk" href="#item-' + i.id + '">' + esc(i.name) + '</a>' + (svc ? ' <span class="muted sm">service</span>' : '') + (i.active === false ? ' <span class="muted sm">inactive</span>' : '') + (sub ? '<div class="muted sm">' + sub + '</div>' : '') + '</td>'
+      return { v, low: st === 'low' || st === 'out', html: '<tr class="irow' + (i.active === false ? ' dim' : '') + '"><td class="b">' + (A.isOperator() ? '<span>' + esc(i.name) + '</span>' : '<a class="lnk" href="#item-' + i.id + '">' + esc(i.name) + '</a>') + (svc ? ' <span class="muted sm">service</span>' : '') + (i.active === false ? ' <span class="muted sm">inactive</span>' : '') + (sub ? '<div class="muted sm">' + sub + '</div>' : '') + '</td>'
         + '<td class="mono">' + esc(i.hsn || '—') + '</td><td>' + esc(i.unit || '') + '</td><td class="n">' + gstText(i) + '</td>'
-        + '<td class="n">' + (num(i.saleRate) ? fmt(i.saleRate) : '—') + '</td><td class="n">' + (num(i.purchaseRate) ? fmt(i.purchaseRate) : '—') + '</td>'
+        + '<td class="n">' + (num(i.saleRate) ? fmt(i.saleRate) : '—') + '</td><td class="n opx">' + (num(i.purchaseRate) ? fmt(i.purchaseRate) : '—') + '</td>'
         + '<td class="n ' + (m.onHand < 0 && !svc ? 'red' : '') + '">' + (svc ? '—' : '<b>' + m.onHand + '</b>') + (st ? '<div>' + stateChip(st) + '</div>' : '') + '</td>'
-        + '<td class="n">' + (svc || !num(i.minQty) ? '—' : num(i.minQty)) + '</td><td class="n">' + (svc ? '—' : fmt(v)) + '</td>'
+        + '<td class="n">' + (svc || !num(i.minQty) ? '—' : num(i.minQty)) + '</td><td class="n opx">' + (svc ? '—' : fmt(v)) + '</td>'
         + '<td><div class="ra"><button type="button" class="lnk" data-act="editItem" data-id="' + i.id + '">Edit</button></div></td></tr>' };
     };
     const view = itemView();
@@ -171,14 +171,14 @@
         body += '<tr class="grow' + (isOpen ? ' gopen' : '') + '"><td colspan="10"><button type="button" class="gbtn" data-act="itemGrp" data-g="' + esc(k) + '" aria-expanded="' + (isOpen ? 'true' : 'false') + '"><span class="car">' + (isOpen ? '▾' : '▸') + '</span><b class="gn">' + esc(k === NOGRP ? 'No group' : label.get(k)) + '</b>'
           + '<span class="gc">' + rs.length + ' item' + (rs.length === 1 ? '' : 's') + '</span>'
           + (gl ? '<span class="gchip bad">' + gl + ' low</span>' : '') + (inc ? '<span class="gchip warn">' + inc + ' need details</span>' : '')
-          + '<span class="gv">₹ ' + fmt(gv) + '</span></button></td></tr>' + (isOpen ? rs.map((r) => r.html).join('') : '');
+          + '<span class="gv opx">₹ ' + fmt(gv) + '</span></button></td></tr>' + (isOpen ? rs.map((r) => r.html).join('') : '');
       });
     }
     const none = all.length ? 'No item matches.' : 'No items yet. Add an item once with all its details, or they appear when you make a sale or purchase.';
-    const head = '<thead><tr><th>Item</th><th>HSN</th><th>Unit</th><th class="n">GST</th><th class="n">Sale rate</th><th class="n">Buy rate</th><th class="n">Stock</th><th class="n">Min</th><th class="n">Value ₹</th><th></th></tr></thead>';
+    const head = '<thead><tr><th>Item</th><th>HSN</th><th>Unit</th><th class="n">GST</th><th class="n">Sale rate</th><th class="n opx">Buy rate</th><th class="n">Stock</th><th class="n">Min</th><th class="n opx">Value ₹</th><th></th></tr></thead>';
     const cnt = list.length + ' item' + (list.length === 1 ? '' : 's') + (view === 'group' ? ' in ' + ngroups + ' group' + (ngroups === 1 ? '' : 's') : '');
-    const table = list.length ? '<div class="scroll"><table class="tbl itbl">' + head + '<tbody>' + body + '</tbody><tfoot><tr><td colspan="8">' + cnt + ' · Stock value at purchase rate' + (lowN ? ' · ' + lowN + ' item' + (lowN === 1 ? '' : 's') + ' low' : '') + '</td><td class="n">' + fmt(val) + '</td><td></td></tr></tfoot></table></div>' : '<div class="empty">' + none + '</div>';
-    return table + '<div class="note">Stock = opening + purchased − sold, counted across all years. Click an item name for its full profile. It does not change the closing stock value used in Profit &amp; Loss. Enter that on the Profit &amp; Loss page.</div>';
+    const table = list.length ? '<div class="scroll"><table class="tbl itbl">' + head + '<tbody>' + body + '</tbody><tfoot><tr><td colspan="8">' + cnt + (A.isOperator() ? '' : ' · Stock value at purchase rate') + (lowN ? ' · ' + lowN + ' item' + (lowN === 1 ? '' : 's') + ' low' : '') + '</td><td class="n opx">' + fmt(val) + '</td><td></td></tr></tfoot></table></div>' : '<div class="empty">' + none + '</div>';
+    return table + '<div class="note">Stock = opening + purchased − sold, counted across all years.' + (A.isOperator() ? '' : ' Click an item name for its full profile. It does not change the closing stock value used in Profit &amp; Loss. Enter that on the Profit &amp; Loss page.') + '</div>';
   };
   A.pages.items = function () {
     const groups = A.itemGroups(), g = A.ui.itemG || '', fl = A.ui.itemF || 'all';
@@ -189,7 +189,7 @@
       + (itemView() === 'group' ? '<button type="button" class="seg" data-act="itemOpenAll" data-v="1">Open all</button><button type="button" class="seg" data-act="itemOpenAll" data-v="0">Close all</button>' : '') + '</div>';
     const nocode = (A.S.items || []).filter((i) => !String(i.code || '').trim()).length;
     const codeBar = nocode ? '<div class="note imp"><b>' + nocode + ' item' + (nocode === 1 ? '' : 's') + '</b> ' + (nocode === 1 ? 'has' : 'have') + ' no item code yet. <button type="button" class="lnk" data-act="itemCodes">Give each a 6-digit code</button></div>' : '';
-    return pageHead('Inventory', 'One profile per item: group, HSN, GST, rates and stock limits. Click an item to see everything about it.', '<button type="button" class="btn pri" data-act="newItem">＋ New item</button>') + panel('', codeBar + filt + '<div id="itemArea">' + A.itemArea() + '</div>');
+    return pageHead('Inventory', 'One profile per item: group, HSN, GST, rates and stock limits.' + (A.isOperator() ? '' : ' Click an item to see everything about it.') + '', '<button type="button" class="btn pri" data-act="newItem">＋ New item</button>') + panel('', codeBar + filt + '<div id="itemArea">' + A.itemArea() + '</div>');
   };
   A.H.itemF = (el) => { A.ui.itemF = el.dataset.v; A.render(); };
   A.H.itemCodes = () => {

@@ -597,7 +597,7 @@
   function gstrBody(tab) {
     const S = A.S, month = A.gstMonth();
     const pick = '<div class="filters"><select data-f="gstMonth" aria-label="Return month">' + opts(E.fyMonths(A.ui.fy).map((m) => [m.key, m.label]), month) + '</select><span class="muted">Return period · figures come straight from your vouchers</span></div>';
-    const noGstin = !S.tax.gstin ? '<div class="note" style="margin-bottom:10px"><b>Firm ka GSTIN bhara nahi hai.</b> Registration tab mein daalo, tabhi JSON/return mein chalega.</div>' : '';
+    const noGstin = !S.tax.gstin ? '<div class="note" style="margin-bottom:10px"><b>The firm’s GSTIN is not filled in.</b> Enter it in the Registration tab so it appears in the JSON and return.</div>' : '';
     const n = (x) => '<td class="n">' + fmt(x) + '</td>';
     const th = (a) => '<thead><tr>' + a.map((h, i) => '<th' + (h[0] === '#' ? ' class="n"' : '') + '>' + h.replace(/^#/, '') + '</th>').join('') + '</tr></thead>';
     const tbl = (head, rows) => rows ? '<div class="scroll"><table class="tbl compact">' + th(head) + '<tbody>' + rows + '</tbody></table></div>' : empty('Nothing in this table for the month.');
@@ -711,12 +711,12 @@
 
   A.pages.data = function () {
     const S = A.S, m = A.store.mode;
-    const where = m === 'cloud' ? (A.store.kind === 'server' ? 'Your books are saved on the server. Login karke kisi bhi device par khulti hain.' : 'Your books are stored in your Claude account and open on any device you sign in to.') : m === 'local' ? 'Your books are stored in this browser only. Download a backup regularly.' : 'Your books are not being stored right now.';
+    const where = m === 'cloud' ? (A.store.kind === 'server' ? 'Your books are saved on the server. Log in on any device to open them.' : 'Your books are stored in your Claude account and open on any device you sign in to.') : m === 'local' ? 'Your books are stored in this browser only. Download a backup regularly.' : 'Your books are not being stored right now.';
     const empty0 = !S.vouchers.length && !S.parties.length;
     return pageHead('Backup & Data', where, '')
       + '<div class="cols2">' + panel('Backup', '<p>Download everything (company, parties, ledgers, vouchers) as one JSON file.</p><div class="row"><button type="button" class="btn pri" data-act="exportJSON">Download backup</button></div><p class="muted sm">' + S.parties.length + ' parties · ' + S.vouchers.length + ' vouchers · ' + S.accounts.length + ' ledgers</p>')
       + panel('Restore', '<p>Restore a backup file. This replaces all current data.</p><label class="fld"><span>Backup file (.json)</span><input type="file" id="importFile" accept=".json,application/json"></label><div class="row"><button type="button" class="btn" data-act="importJSON">Restore from file</button></div>') + '</div>'
-      + (A.store.kind === 'server' && m === 'cloud' ? panel('Server safe copy', '<p>Server har badlav aur delete se pehle purani copy alag rakhta hai. Galti se kuch mit jaye to yahin se wapas aa jata hai.</p><div class="row"><button type="button" class="btn" data-act="histLoad">Show recent changes</button><select id="histWin" class="sel"><option value="">Last deleted batch</option><option value="24">Last 24 hours</option><option value="168">Last 7 days</option><option value="all">Everything ever deleted</option></select><button type="button" class="btn" data-act="histRestoreAll">Restore deleted records</button></div><div id="histOut"></div>') : '')
+      + (A.store.kind === 'server' && m === 'cloud' ? panel('Server safe copy', '<p>Before every change and delete, the server keeps the old copy aside. If something is removed by mistake, you can bring it back from here.</p><div class="row"><button type="button" class="btn" data-act="histLoad">Show recent changes</button><select id="histWin" class="sel"><option value="">Last deleted batch</option><option value="24">Last 24 hours</option><option value="168">Last 7 days</option><option value="all">Everything ever deleted</option></select><button type="button" class="btn" data-act="histRestoreAll">Restore deleted records</button></div><div id="histOut"></div>') : '')
       + panel('Start over', '<div class="row">' + (empty0 ? '<button type="button" class="btn" data-act="loadSample">Load sample data</button>' : '') + '<button type="button" class="btn dng" data-act="clearAll">Erase all data</button></div><p class="muted sm">Sample data is for trying the app. Erasing removes every party, voucher and ledger setting and cannot be undone, so download a backup first.</p>');
   };
 
@@ -804,7 +804,7 @@
   };
   A.icon = (k, cls) => '<svg class="' + (cls || 'ni') + '" viewBox="0 0 24 24" aria-hidden="true">' + (IC[k] || '') + '</svg>';
   A.buildNav = function () {
-    document.getElementById('nav').innerHTML = NAV.map((g) => '<div class="ng"><div class="nl">' + g[0] + '</div>' + g[1].map((i) => '<a href="#' + i[0] + '" data-r="' + i[0] + '">' + A.icon(i[0]) + '<span>' + i[1] + '</span>' + (KEY_ROUTE[i[0]] ? '<kbd class="nk">' + KEY_ROUTE[i[0]] + '</kbd>' : '') + '</a>').join('') + '</div>').join('');
+    document.getElementById('nav').innerHTML = NAV.map((g) => [g[0], g[1].filter((i) => !A.routeAllowed || A.routeAllowed(i[0]))]).filter((g) => g[1].length).map((g) => '<div class="ng"><div class="nl">' + g[0] + '</div>' + g[1].map((i) => '<a href="#' + i[0] + '" data-r="' + i[0] + '">' + A.icon(i[0]) + '<span>' + i[1] + '</span>' + (KEY_ROUTE[i[0]] ? '<kbd class="nk">' + KEY_ROUTE[i[0]] + '</kbd>' : '') + '</a>').join('') + '</div>').join('');
   };
   A.chrome = function () {
     const S = A.S; if (!S) return;
@@ -822,12 +822,16 @@
     const b = document.getElementById('banner');
     b.hidden = !S.demo;
     b.innerHTML = S.demo ? '<span><b>Sample data.</b> You are exploring a demo company. Changes here are not saved.</span><button type="button" class="btn pri sm" data-act="startFresh">Start my own books</button>' : '';
-    if (A.store.loadError) { b.hidden = false; b.innerHTML = A.store.fellBack ? '<span><b>Server se connect nahi hua.</b> Abhi changes sirf is browser me rahenge; internet aane par page reload karein to upload ka option milega.</span>' : '<span><b>Could not reach your saved books.</b> Working from this browser’s storage for now.</span>'; }
+    if (A.store.loadError) { b.hidden = false; b.innerHTML = A.store.fellBack ? '<span><b>Could not connect to the server.</b> For now changes stay in this browser only; when the internet is back, reload the page to get the option to upload them.</span>' : '<span><b>Could not reach your saved books.</b> Working from this browser’s storage for now.</span>'; }
     A.setStatus();
   };
   A.render = function () {
     if (!A.S) return;
     let r = routeName();
+    if (A.routeAllowed && !A.routeAllowed(r)) {          // Data Entry Operator: other pages are closed
+      const was = r; r = A.opHome || 'sales'; history.replaceState(null, '', '#' + r);
+      if (was !== 'dashboard') A.toast('This page is not available for your role.', 'bad');
+    }
     let html, nav = r;
     if (r.startsWith('party-')) { html = A.pages.partyProfile(r.slice(6)); nav = 'parties'; }
     else if (r.startsWith('item-')) { html = A.pages.itemProfile(r.slice(5)); nav = 'items'; }

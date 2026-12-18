@@ -26,7 +26,7 @@
 
   async function raw(url, opt) {
     let res;
-    try { res = await fetch(url, opt); } catch (e) { throw fail('Server se connect nahi ho paya (internet check karein)', 'unavailable'); }
+    try { res = await fetch(url, opt); } catch (e) { throw fail('Could not reach the server. Check your internet connection.', 'unavailable'); }
     return res;
   }
   async function bodyOf(res) { const t = await res.text(); try { return t ? JSON.parse(t) : null; } catch (e) { return t; } }
@@ -39,19 +39,19 @@
   }
 
   async function refresh() {
-    if (!sess || !sess.refresh_token) throw fail('Session khatam ho gaya, dobara login karein', 'auth');
+    if (!sess || !sess.refresh_token) throw fail('Your session has ended. Please log in again.', 'auth');
     if (refreshing) return refreshing;
     refreshing = (async () => {
       const res = await raw(CFG.url + '/auth/v1/token?grant_type=refresh_token', { method: 'POST', headers: { apikey: CFG.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: sess.refresh_token }) });
       const b = await bodyOf(res);
-      if (!res.ok) { if (res.status >= 500) throw fail(msgOf(b, res), 'unavailable'); sess = null; lsDel(SKEY); throw fail('Session khatam ho gaya, dobara login karein', 'auth'); }
+      if (!res.ok) { if (res.status >= 500) throw fail(msgOf(b, res), 'unavailable'); sess = null; lsDel(SKEY); throw fail('Your session has ended. Please log in again.', 'auth'); }
       return keep(b);
     })();
     try { return await refreshing; } finally { refreshing = null; }
   }
 
   async function token() {
-    if (!sess) throw fail('Login nahi hai', 'auth');
+    if (!sess) throw fail('You are not logged in', 'auth');
     if (sess.expires_at - Math.floor(Date.now() / 1000) < 90) await refresh();
     return sess.access_token;
   }
@@ -121,9 +121,9 @@
   async function signIn(email, password) {
     const res = await raw(CFG.url + '/auth/v1/token?grant_type=password', { method: 'POST', headers: { apikey: CFG.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
     const b = await bodyOf(res);
-    if (!res.ok) throw fail(res.status === 400 ? 'Email ya password galat hai' : msgOf(b, res), res.status >= 500 ? 'unavailable' : 'auth');
+    if (!res.ok) throw fail(res.status === 400 ? 'Email or password is wrong' : msgOf(b, res), res.status >= 500 ? 'unavailable' : 'auth');
     keep(b, email);
-    if (!(await allowed())) { sess = null; lsDel(SKEY); throw fail('Is account ko Sahara & Associates ka access nahi mila hai', 'denied'); }
+    if (!(await allowed())) { sess = null; lsDel(SKEY); throw fail('This account does not have access to Sahara & Associates', 'denied'); }
     lsSet(EKEY, email);
     return sess;
   }
@@ -132,11 +132,11 @@
 
   /** Change the password of the person who is logged in (the current password is checked first). */
   async function changePassword(current, next) {
-    if (!sess) throw fail('Login nahi hai', 'auth');
+    if (!sess) throw fail('You are not logged in', 'auth');
     const email = sess.email;
     const chk = await raw(CFG.url + '/auth/v1/token?grant_type=password', { method: 'POST', headers: { apikey: CFG.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: current }) });
     const cb = await bodyOf(chk);
-    if (!chk.ok) throw fail(chk.status === 400 ? 'Abhi ka password galat hai' : msgOf(cb, chk), chk.status >= 500 ? 'unavailable' : 'auth');
+    if (!chk.ok) throw fail(chk.status === 400 ? 'Current password is wrong' : msgOf(cb, chk), chk.status >= 500 ? 'unavailable' : 'auth');
     keep(cb, email);
     const res = await raw(CFG.url + '/auth/v1/user', { method: 'PUT', headers: { apikey: CFG.key, Authorization: 'Bearer ' + sess.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify({ password: next }) });
     const b = await bodyOf(res);
@@ -157,12 +157,12 @@
     return new Promise((resolve) => {
       const ov = document.createElement('div'); ov.id = 'loginOv'; ov.className = 'loginov';
       ov.innerHTML = '<form class="logincard" autocomplete="on">' +
-        '<h2>Sahara &amp; Associates</h2><p class="muted">Apne books kholne ke liye login karein</p>' +
+        '<h2>Sahara &amp; Associates</h2><p class="muted">Log in to open your books</p>' +
         '<label>Email<input type="email" name="email" autocomplete="username" required></label>' +
         '<label>Password<input type="password" name="password" autocomplete="current-password" required></label>' +
         '<div class="note bad" id="loginErr" hidden></div>' +
         '<button type="submit" class="btn pri" id="loginGo">Login</button>' +
-        '<button type="button" class="linkbtn" id="loginSkip">Bina login (sirf is browser me)</button>' +
+        '<button type="button" class="linkbtn" id="loginSkip">Continue without login (this browser only)</button>' +
         '</form>';
       document.body.appendChild(ov);
       const f = ov.querySelector('form'), err = ov.querySelector('#loginErr'), go = ov.querySelector('#loginGo');
@@ -170,7 +170,7 @@
       (f.email.value ? f.password : f.email).focus();
       const done = (v) => { ov.remove(); resolve(v); };
       f.addEventListener('submit', async (e) => {
-        e.preventDefault(); err.hidden = true; go.disabled = true; go.textContent = 'Login ho raha hai…';
+        e.preventDefault(); err.hidden = true; go.disabled = true; go.textContent = 'Logging in…';
         try { await signIn(f.email.value.trim(), f.password.value); done(true); }
         catch (x) { err.textContent = x.message; err.hidden = false; go.disabled = false; go.textContent = 'Login'; f.password.focus(); }
       });

@@ -6,9 +6,10 @@
 
   // =====================================================================
   // Roles: admin (everything + users) · accountant (stored as "user": enters and edits books) · viewer (read only)
+  //        · operator (Data Entry Operator: only the Transactions pages and Inventory, no deleting or setup)
   // The database also refuses writes from a viewer, this part only makes the screen honest about it.
   // =====================================================================
-  A.ROLE_LABEL = { admin: 'Admin', user: 'Accountant', viewer: 'Viewer' };
+  A.ROLE_LABEL = { admin: 'Admin', user: 'Accountant', viewer: 'Viewer', operator: 'Data Entry Operator' };
   const WRITE_ACTS = ['itemCodes', 'dueDone', 'newV', 'newVParty', 'vEdit', 'vEdit2', 'vDel', 'vSettle', 'newPO', 'poEdit', 'poEdit2', 'poRecv', 'poRecv2', 'poState', 'poDel',
     'newQuote', 'qtEdit', 'qtEdit2', 'qtState', 'qtDel', 'qtConvert', 'qtConvert2', 'newParty', 'editParty', 'delParty', 'newItem', 'editItem', 'delItem',
     'newAcct', 'editAcct', 'delAcct', 'rcTick', 'rcAll', 'rcNone', 'rcImport', 'assetAdd', 'assetEdit', 'assetDel', 'depPost', 'importJSON', 'startFresh',
@@ -16,29 +17,49 @@
   A.WRITE_ACTS = new Set(WRITE_ACTS);
   A.role = null; A.readOnly = false;
   A.isAdmin = () => A.role === 'admin';
+  A.isOperator = () => A.role === 'operator';
 
-  A.readOnlyNotice = () => A.toast('Aap Viewer hain: books sirf dekh sakte hain, badal nahi sakte.', 'bad');
+  // Data Entry Operator: sees the Transactions pages and Inventory only. These screens are hidden and blocked here;
+  // the books data itself still loads on the device like for every login.
+  const OP_ROUTES = new Set(['quotes', 'sales', 'purchases', 'po', 'receipts', 'payments', 'expenses', 'contra', 'cnotes', 'dnotes', 'journals', 'daybook', 'items']);
+  const OP_BLOCK = ['vDel', 'poDel', 'qtDel', 'delParty', 'delItem', 'delAcct', 'newAcct', 'editAcct', 'editParty', 'assetAdd', 'assetEdit', 'assetDel', 'depPost', 'rcTick', 'rcAll', 'rcNone', 'rcImport',
+    'importJSON', 'startFresh', 'loadSample', 'clearAll', 'histRestore', 'histRestoreAll', 'tallyRead', 'tallyGo', 'secAdd', 'secReset', 'secRole', 'secRemove', 'itemCodes', 'dueDone'];
+  A.OP_BLOCK = new Set(OP_BLOCK);
+  A.opHome = 'sales';
+  A.routeAllowed = (r) => !A.isOperator() || OP_ROUTES.has(r);
+  A.opNotice = () => A.toast('This action is not allowed for a Data Entry Operator. Please ask an admin.', 'bad');
+
+  A.readOnlyNotice = () => A.toast('You are a Viewer: you can look at the books but not change them.', 'bad');
+
+  A.applyRole = function (role) {
+    A.role = role || null; A.readOnly = A.role === 'viewer';
+    document.body.classList.toggle('viewer', A.readOnly);
+    document.body.classList.toggle('operator', A.isOperator());
+    let st = document.getElementById('viewerCss');
+    if (A.readOnly || A.isOperator()) {
+      if (!st) { st = document.createElement('style'); st.id = 'viewerCss'; document.head.appendChild(st); }
+      st.textContent = A.readOnly
+        ? 'body.viewer #newMenuBtn, body.viewer ' + WRITE_ACTS.map((a) => '[data-act="' + a + '"]').join(', body.viewer ') + ' { display: none !important; }'
+        : 'body.operator ' + OP_BLOCK.map((a) => '[data-act="' + a + '"]').join(', body.operator ') + ', body.operator #sideFoot, body.operator .opx { display: none !important; }';
+    } else if (st) st.textContent = '';
+    let bar = document.getElementById('viewerBar');
+    const msg = A.readOnly ? 'Viewer access: you can look at the books but not change them.' : A.isOperator() ? 'Data Entry Operator: you can use Transactions and Inventory only.' : '';
+    if (msg) {
+      if (!bar) { bar = document.createElement('div'); bar.id = 'viewerBar'; bar.className = 'viewerbar'; document.body.insertBefore(bar, document.body.firstChild); }
+      bar.textContent = msg;
+    } else if (bar) bar.remove();
+    if (A.buildNav) A.buildNav();
+  };
 
   A.initRole = async function () {
-    A.role = null; A.readOnly = false;
+    let role = null;
     try {
       if (A.cloud && A.cloud.enabled() && A.store && A.store.kind === 'server' && A.store.mode === 'cloud') {
         const me = await A.cloud.admin('me');
-        A.role = me && me.role ? me.role : 'user';
+        role = me && me.role ? me.role : 'user';
       }
-    } catch (e) { A.role = null; }
-    A.readOnly = A.role === 'viewer';
-    document.body.classList.toggle('viewer', A.readOnly);
-    let st = document.getElementById('viewerCss');
-    if (A.readOnly) {
-      if (!st) { st = document.createElement('style'); st.id = 'viewerCss'; document.head.appendChild(st); }
-      st.textContent = 'body.viewer #newMenuBtn, body.viewer ' + WRITE_ACTS.map((a) => '[data-act="' + a + '"]').join(', body.viewer ') + ' { display: none !important; }';
-      if (!document.getElementById('viewerBar')) {
-        const b = document.createElement('div'); b.id = 'viewerBar'; b.className = 'viewerbar';
-        b.textContent = 'Viewer access: aap books dekh sakte hain, badlav nahi.';
-        document.body.insertBefore(b, document.body.firstChild);
-      }
-    } else if (st) { st.textContent = ''; const b = document.getElementById('viewerBar'); if (b) b.remove(); }
+    } catch (e) { role = null; }
+    A.applyRole(role);
   };
 
   // =====================================================================
@@ -117,14 +138,14 @@
   };
   A.H.qtDel = async (el) => {
     const q = quotes().find((x) => x.id === el.dataset.id); if (!q) return;
-    if (!(await A.confirm('Quotation <b>' + esc(q.no) + '</b> delete karein?', 'Delete', true))) return;
+    if (!(await A.confirm('Quotation <b>' + esc(q.no) + '</b>?', 'Delete', true))) return;
     A.deletePO(q.id); A.toast('Quotation deleted');
   };
 
   // =====================================================================
   // WhatsApp payment reminders for overdue customers
   // =====================================================================
-  const DEFAULT_TPL = 'Namaste {name} ji,\n{company} ki taraf se yaad dilana hai ki aapka ₹{overdue} abhi due hai.\n{bills}\nKripya jaldi bhugtan kar dein. Bhugtan ho chuka ho to is message ko ignore karein.\nDhanyavaad.';
+  const DEFAULT_TPL = 'Dear {name},\nThis is a friendly reminder from {company} that ₹{overdue} is overdue on your account.\n{bills}\nPlease arrange the payment at your earliest convenience. If you have already paid, please ignore this message.\nThank you.';
   const tplOf = () => (A.S.company && A.S.company.remTemplate) || DEFAULT_TPL;
   const waNumber = (ph) => {
     let d = String(ph || '').replace(/\D/g, '');
@@ -152,28 +173,28 @@
   }
   function remTable() {
     const rows = remRows();
-    if (!rows.length) return empty('Koi overdue customer nahi mila. Sab theek hai.');
+    if (!rows.length) return empty('No overdue customers. All good.');
     const tot = r2(rows.reduce((s, r) => s + r.a.overdue, 0));
     return '<div class="listsum">' + rows.length + ' customer' + (rows.length === 1 ? '' : 's') + ' · overdue total <b>₹ ' + fmt(tot) + '</b></div><div class="scroll"><table class="tbl"><thead><tr><th>Customer</th><th>Phone</th><th class="n">Overdue</th><th class="n">Oldest (days)</th><th>Last reminded</th><th></th></tr></thead><tbody>'
       + rows.map((r) => { const wa = waNumber(r.p.phone); return '<tr><td><a class="lnk b" href="#party-' + r.p.id + '">' + esc(r.p.name) + '</a></td><td>' + (r.p.phone ? esc(r.p.phone) : '<span class="muted">—</span>') + '</td><td class="n b">' + fmt(r.a.overdue) + '</td><td class="n">' + r.oldest + '</td><td>' + (r.p.lastReminded ? fdate(r.p.lastReminded) : '<span class="muted">Never</span>') + '</td><td><div class="ra">'
-        + (wa ? '<button type="button" class="btn sm pri" data-act="remSend" data-id="' + r.p.id + '">WhatsApp</button>' : '<button type="button" class="btn sm" disabled title="Party profile me valid phone number daalein">No phone</button>')
+        + (wa ? '<button type="button" class="btn sm pri" data-act="remSend" data-id="' + r.p.id + '">WhatsApp</button>' : '<button type="button" class="btn sm" disabled title="Enter a valid phone number in the party profile">No phone</button>')
         + '<button type="button" class="lnk" data-act="remCopy" data-id="' + r.p.id + '">Copy message</button></div></td></tr>'; }).join('') + '</tbody></table></div>';
   }
   A.pages.reminders = function () {
     const f = A.ui.rem || (A.ui.rem = { min: 0, q: '' });
     const filters = '<div class="filters"><input type="search" data-f="remQ" placeholder="Search customer" value="' + esc(f.q) + '" aria-label="Search">'
       + '<select data-f="remMin" aria-label="Minimum days late">' + opts([['0', 'Any overdue'], ['30', 'More than 30 days'], ['60', 'More than 60 days'], ['90', 'More than 90 days']], String(f.min)) + '</select></div>';
-    const tpl = '<details class="entries" ' + (A.S.company.remTemplate ? '' : '') + '><summary>Message ka format (badal sakte hain)</summary><textarea id="remTpl" rows="6" style="width:100%" aria-label="Message template">' + esc(tplOf()) + '</textarea>'
-      + '<p class="muted sm">Ye shabd apne aap bhar jate hain: {name} {overdue} {total} {bills} {company} {upi}. Badalne ke baad box se bahar click karein.</p><button type="button" class="btn sm" data-act="remTplReset">Default format</button></details>';
-    return pageHead('Payment Reminders', 'Overdue customers ko WhatsApp par yaad dilayein · as on ' + fdate(A.asOf()), '')
+    const tpl = '<details class="entries" ' + (A.S.company.remTemplate ? '' : '') + '><summary>Message format (you can change it)</summary><textarea id="remTpl" rows="6" style="width:100%" aria-label="Message template">' + esc(tplOf()) + '</textarea>'
+      + '<p class="muted sm">These words are filled in automatically: {name} {overdue} {total} {bills} {company} {upi}. After editing, click outside the box to save.</p><button type="button" class="btn sm" data-act="remTplReset">Default format</button></details>';
+    return pageHead('Payment Reminders', 'Remind overdue customers on WhatsApp · as on ' + fdate(A.asOf()), '')
       + panel('', filters + tpl + '<div id="remArea">' + remTable() + '</div>')
-      + '<div class="note">WhatsApp button aapke phone ya WhatsApp Web me message khol deta hai; bhejna aapko khud dabana hota hai. Isse customer ko koi message apne aap nahi jata.</div>';
+      + '<div class="note">The WhatsApp button opens the message in your phone or WhatsApp Web; you press send yourself. No message is sent to the customer automatically.</div>';
   };
   document.addEventListener('change', (e) => {
     const t = e.target;
     if (t.id === 'remTpl') {
       if (A.readOnly) { A.readOnlyNotice(); t.value = tplOf(); return; }
-      A.S.company.remTemplate = t.value.trim() === DEFAULT_TPL ? '' : t.value; A.saveMeta(); A.toast('Message format save ho gaya');
+      A.S.company.remTemplate = t.value.trim() === DEFAULT_TPL ? '' : t.value; A.saveMeta(); A.toast('Message format saved');
     } else if (t.dataset && t.dataset.f === 'remMin') { (A.ui.rem || (A.ui.rem = { min: 0, q: '' })).min = +t.value; const a = document.getElementById('remArea'); if (a) a.innerHTML = remTable(); }
   });
   document.addEventListener('input', (e) => {
@@ -185,14 +206,14 @@
   A.H.remTplReset = () => { A.S.company.remTemplate = ''; A.saveMeta(); A.render(); };
   A.H.remSend = (el) => {
     const r = remRow(el.dataset.id); if (!r) return;
-    const wa = waNumber(r.p.phone); if (!wa) { A.toast('Is party ka phone number sahi nahi hai.', 'bad'); return; }
+    const wa = waNumber(r.p.phone); if (!wa) { A.toast('This party’s phone number is not valid.', 'bad'); return; }
     window.open('https://wa.me/' + wa + '?text=' + encodeURIComponent(remMessage(r)), '_blank', 'noopener');
     markReminded(r.p);
   };
   A.H.remCopy = async (el) => {
     const r = remRow(el.dataset.id); if (!r) return;
     const text = remMessage(r);
-    try { await navigator.clipboard.writeText(text); A.toast('Message copy ho gaya'); } catch (e) { window.prompt('Message copy karein:', text); }
+    try { await navigator.clipboard.writeText(text); A.toast('Message copied'); } catch (e) { window.prompt('Copy the message:', text); }
   };
 
   // =====================================================================
@@ -203,23 +224,23 @@
   let act = { rows: null, err: '', busy: false, limit: 100 };
   const what = (r) => (r.coll === 'parties' ? 'Party' : KIND[r.kind] || (r.coll.startsWith('vch_') ? 'Voucher' : r.coll === 'pos' ? 'Order / quotation' : r.coll));
   A.pages.activity = function () {
-    const head = pageHead('Activity Log', 'Kisne, kab, kya add / badla / delete kiya (sirf admin dekh sakta hai)', '<button type="button" class="btn" data-act="actReload">↻ Refresh</button>');
-    if (!A.cloud || !A.cloud.enabled() || !A.store || A.store.kind !== 'server' || A.store.mode !== 'cloud') return head + panel('', '<p class="muted">Activity log sirf live website par login ke saath chalta hai (saharaandassociates.vercel.app).</p>');
-    if (A.role && A.role !== 'admin') return head + panel('', '<p class="muted">Activity log sirf admin dekh sakta hai. Aap ka role: <b>' + esc(A.ROLE_LABEL[A.role] || A.role) + '</b>.</p>');
+    const head = pageHead('Activity Log', 'Who added, changed or deleted what, and when (only an admin can see this)', '<button type="button" class="btn" data-act="actReload">↻ Refresh</button>');
+    if (!A.cloud || !A.cloud.enabled() || !A.store || A.store.kind !== 'server' || A.store.mode !== 'cloud') return head + panel('', '<p class="muted">The activity log works only on the live website, with a login (saharaandassociates.vercel.app).</p>');
+    if (A.role && A.role !== 'admin') return head + panel('', '<p class="muted">Only an admin can see the activity log. Your role: <b>' + esc(A.ROLE_LABEL[A.role] || A.role) + '</b>.</p>');
     if (act.rows === null && !act.busy) setTimeout(loadActivity, 0);
     return head + panel('', '<div id="actArea">' + actHTML() + '</div>');
   };
   function actHTML() {
     if (act.err) return '<div class="err">' + esc(act.err) + '</div>';
     if (act.rows === null) return '<p class="muted">Loading…</p>';
-    if (!act.rows.length) return '<p class="muted">Abhi koi activity record nahi hui. Naye badlav yahan dikhne lagenge.</p>';
+    if (!act.rows.length) return '<p class="muted">No activity recorded yet. New changes will show up here.</p>';
     return '<div class="scroll"><table class="tbl compact"><thead><tr><th>When</th><th>Who</th><th>What</th><th>Record</th><th>Action</th><th class="n">Amount</th></tr></thead><tbody>'
       + act.rows.map((r) => { const o = OPT[r.op] || [r.op, '']; return '<tr><td>' + esc(new Date(r.at).toLocaleString('en-IN')) + '</td><td>' + esc(r.actor || '') + '</td><td>' + esc(what(r)) + '</td><td>' + esc(r.label || r.id) + '</td><td>' + chip(o[0], o[1]) + '</td><td class="n">' + (r.amount != null && r.amount !== '' ? fmt(num(r.amount)) : '') + '</td></tr>'; }).join('')
-      + '</tbody></table></div><p class="muted sm">Pichhli ' + act.rows.length + ' entries. Company setup ke chhote badlav isme nahi aate.</p>';
+      + '</tbody></table></div><p class="muted sm">Pichhli ' + act.rows.length + ' entries. Small company setup changes are not listed.</p>';
   }
   async function loadActivity() {
     if (act.busy) return; act.busy = true; act.err = '';
-    try { act.rows = await A.cloud.audit(act.limit); } catch (e) { act.err = (e && e.message) || 'Activity load nahi hui'; act.rows = []; }
+    try { act.rows = await A.cloud.audit(act.limit); } catch (e) { act.err = (e && e.message) || 'Could not load the activity'; act.rows = []; }
     act.busy = false;
     const a = document.getElementById('actArea'); if (a) a.innerHTML = actHTML();
   }

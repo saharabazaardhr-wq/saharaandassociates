@@ -52,7 +52,7 @@
     { k: 'notes', l: 'Notes', t: 'textarea', rows: 2, c: 'w2' },
   ];
   A.forms.party = async function (id, o) {
-    if (A.S.demo) { if (await A.confirm('Abhi <b>sample data</b> khula hai. Isme banayi party save nahi hoti.<br>Apni khaali books shuru karein?', 'Start my books')) A.startFresh(); return; }
+    if (A.S.demo) { if (await A.confirm('<b>Sample data</b> is open. Parties made here are not saved.<br>Start your own empty books?', 'Start my books')) A.startFresh(); return; }
     o = o || {};
     const p = id ? A.S.parties.find((x) => x.id === id) : Object.assign({ type: o.type || 'Customer', creditDays: 30, opening: '', openingType: o.type === 'Supplier' ? 'Cr' : 'Dr', stateCode: A.S.company.stateCode }, {});
     const used = id && (A.S.vouchers.some((v) => v.partyId === id || v.counter === 'p:' + id || v.paidFrom === 'p:' + id));
@@ -148,7 +148,7 @@
     })();
     const itemRate = (it) => { const ex = num(isSale ? it.saleRate : it.purchaseRate); return f.taxMode === 'incl' ? r2(ex * (1 + (A.itemGst ? A.itemGst(it) : num(it.gst)) / 100)) : ex; };
     const lineRow = (l, i) => '<tr data-i="' + i + '"><td class="sn">' + (i + 1) + '</td><td><input class="ln-desc" autocomplete="off" value="' + esc(l.desc) + '" placeholder="Item or service" aria-label="Description"><small class="stk"></small></td><td><input class="ln-hsn mono" value="' + esc(l.hsn) + '" maxlength="8" inputmode="numeric" aria-label="HSN"></td><td><input class="ln-qty n" type="number" step="any" min="0" value="' + esc(l.qty) + '" aria-label="Quantity"></td><td><select class="ln-unit" aria-label="Unit">' + opts(UNITS, l.unit || 'Nos') + '</select></td><td><input class="ln-rate n" type="number" step="any" min="0" value="' + esc(l.rate) + '" aria-label="Rate"></td><td><input class="ln-disc n" type="number" step="any" min="0" max="100" value="' + esc(l.disc) + '" aria-label="Discount percent"></td><td><select class="ln-gst" aria-label="GST rate">' + opts(GST_RATES.map((r) => [String(r), r + '%']), String(num(l.gst))) + '</select></td><td class="n"><input class="ln-amt n" type="number" step="any" min="0" aria-label="Line amount"></td><td><button type="button" class="x sm" data-act="lnDel" aria-label="Remove line">×</button></td></tr>';
-    const body = '<form id="invForm" autocomplete="off">' + (!S.tax.gstin ? '<div class="note" style="margin-bottom:10px"><b>Aapke firm ka GSTIN abhi bhara nahi hai</b>, isliye ye document par nahi chhapega. <a href="#taxation" class="lnk" data-act="mClose">Taxation (GST, TDS) → Registration</a> mein GSTIN bharein.</div>' : '') + (SC ? A.scan.notice(SC, (SC.addedSupplier ? ' New supplier added: <b>' + esc(S.parties.find((p) => p.id === f.partyId).name) + '</b>.' : '') + (f.partyId ? '' : ' Supplier not found. Choose or add one.')) : '') + '<div class="err" id="ifErr" hidden></div>'
+    const body = '<form id="invForm" autocomplete="off">' + (!S.tax.gstin ? '<div class="note" style="margin-bottom:10px"><b>Your firm’s GSTIN is not filled in yet</b>, so it will not print on this document. Enter it under <a href="#taxation" class="lnk" data-act="mClose">Taxation (GST, TDS) → Registration</a>.</div>' : '') + (SC ? A.scan.notice(SC, (SC.addedSupplier ? ' New supplier added: <b>' + esc(S.parties.find((p) => p.id === f.partyId).name) + '</b>.' : '') + (f.partyId ? '' : ' Supplier not found. Choose or add one.')) : '') + '<div class="err" id="ifErr" hidden></div>'
       + '<div class="grid g4">'
       + field(isSale ? 'Customer' : 'Supplier', '<div class="inl"><select name="partyId" id="ifParty"><option value="">Select…</option>' + opts(parties().map((p) => [p.id, p.name]), f.partyId) + '</select><button type="button" class="btn sm" data-act="ifNewParty">＋ New</button></div>', 'w2')
       + field('Date', '<input type="date" name="date" value="' + f.date + '">')
@@ -492,7 +492,7 @@
 
   const demoStop = A.demoStop = async () => {
     if (!A.S.demo) return false;
-    if (await A.confirm('Abhi <b>sample data</b> khula hai. Isme banaye bill save nahi hote.<br>Apni khaali books shuru karein?', 'Start my books')) A.startFresh();
+    if (await A.confirm('<b>Sample data</b> is open. Bills made here are not saved.<br>Start your own empty books?', 'Start my books')) A.startFresh();
     return true;
   };
   A.newVoucher = async function (type, preset) {
@@ -626,7 +626,7 @@
     const o = (A.S.pos || []).find((x) => x.id === id); if (!o) return;
     const pr = E.poProgress(A.S, o);
     const lines = o.lines.map((l, i) => ({ l, pend: pr.lines[i].pending })).filter((x) => x.pend > 0).map((x) => ({ desc: x.l.desc, hsn: x.l.hsn || '', qty: x.pend, unit: x.l.unit || 'Nos', rate: x.l.rate, disc: x.l.disc || 0, gst: x.l.gst }));
-    if (!lines.length) { A.toast('Is order ka saara maal aa chuka hai.'); return; }
+    if (!lines.length) { A.toast('All goods on this order have been received.'); return; }
     A.newVoucher('purchase', { partyId: o.partyId, lines, poId: o.id, narration: 'Against ' + o.no, taxMode: o.taxMode });
   };
   A.invoiceFile = function (id) {
@@ -792,12 +792,12 @@
   A.H.poRecv2 = (el) => { A.closeModal(); A.receivePO(el.dataset.id); };
   A.H.poState = async (el) => {
     const o = (A.S.pos || []).find((x) => x.id === el.dataset.id); if (!o) return; const s = el.dataset.s;
-    if (s === 'cancelled' && !(await A.confirm('Cancel purchase order <b>' + esc(o.no) + '</b>? Isse kuch delete nahi hota, bas status Cancelled ho jata hai.', 'Cancel order', true))) return;
+    if (s === 'cancelled' && !(await A.confirm('Cancel purchase order <b>' + esc(o.no) + '</b>? Nothing is deleted; the status only changes to Cancelled.', 'Cancel order', true))) return;
     A.closeModal(); A.upsertPO(Object.assign({}, o, { state: s })); A.toast(o.no + (s === 'open' ? ' reopened' : s === 'closed' ? ' closed' : ' cancelled'));
   };
   A.H.poDel = async (el) => {
     const o = (A.S.pos || []).find((x) => x.id === el.dataset.id); if (!o) return;
-    if (await A.confirm('Delete purchase order <b>' + esc(o.no) + '</b> (₹ ' + fmt(o.total) + ')? Is par bane purchase bills rahenge, sirf link hat jayega.', 'Delete', true)) { A.deletePO(o.id); A.toast('Deleted ' + o.no); }
+    if (await A.confirm('Delete purchase order <b>' + esc(o.no) + '</b> (₹ ' + fmt(o.total) + ')? Purchase bills made from it will stay; only the link is removed.', 'Delete', true)) { A.deletePO(o.id); A.toast('Deleted ' + o.no); }
   };
   A.H.vEdit2 = (el) => { A.closeModal(); A.editVoucher(el.dataset.id); };
   A.H.vDel = async (el) => {
@@ -965,7 +965,7 @@
     out.innerHTML = '<p class="muted sm">Loading…</p>';
     try {
       const rows = await A.cloud.history(40);
-      if (!rows.length) { out.innerHTML = '<p class="muted sm">Abhi tak koi purani copy nahi (kuch bhi badla ya delete nahi hua).</p>'; return; }
+      if (!rows.length) { out.innerHTML = '<p class="muted sm">No earlier copies yet (nothing has been changed or deleted).</p>'; return; }
       const esc = A.u.esc || ((x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])));
       out.innerHTML = '<div class="tblwrap"><table class="tbl"><thead><tr><th>When</th><th>By</th><th>What happened</th><th>Record</th><th></th></tr></thead><tbody>'
         + rows.map((r) => '<tr><td>' + esc(new Date(r.changed_at).toLocaleString('en-IN')) + '</td><td>' + esc(r.changed_by || '') + '</td><td>' + (r.op === 'DELETE' ? 'Deleted' : 'Changed (old copy)') + '</td><td>' + esc(histLabel(r)) + '</td><td><button type="button" class="btn sm" data-act="histRestore" data-hid="' + r.hid + '">Restore this copy</button></td></tr>').join('')
@@ -973,16 +973,16 @@
     } catch (e) { out.innerHTML = '<div class="err">' + (e && e.message || 'Could not load') + '</div>'; }
   };
   A.H.histRestore = async (el) => {
-    if (!(await A.confirm('Is purani copy ko wapas lagayein? Abhi wali copy bhi history me safe rahegi.', 'Restore'))) return;
-    try { await A.cloud.restoreVersion(el.dataset.hid); A.toast('Restored. Page reload ho raha hai…'); setTimeout(() => location.reload(), 900); }
-    catch (e) { A.toast('Restore nahi hua: ' + (e && e.message || ''), 'bad'); }
+    if (!(await A.confirm('Restore this earlier copy? The current copy will also be kept safely in history.', 'Restore'))) return;
+    try { await A.cloud.restoreVersion(el.dataset.hid); A.toast('Restored. Reloading the page…'); setTimeout(() => location.reload(), 900); }
+    catch (e) { A.toast('Could not restore: ' + (e && e.message || ''), 'bad'); }
   };
   A.H.histRestoreAll = async () => {
     const sel = document.getElementById('histWin'); const w = sel ? sel.value : '';
     const since = w === 'all' ? '2000-01-01T00:00:00Z' : w ? new Date(Date.now() - Number(w) * 3600e3).toISOString() : null;
-    if (!(await A.confirm('Server se delete hue records (jo ab books me nahi hain) wapas laayein? Company setup bhi delete se pehle wali ho jayegi.', 'Restore deleted'))) return;
-    try { const n = await A.cloud.restoreDeleted(since); A.toast(n ? n + ' record wapas aaye. Page reload ho raha hai…' : 'Is samay me koi delete hua record nahi mila.'); if (n) setTimeout(() => location.reload(), 1100); }
-    catch (e) { A.toast('Restore nahi hua: ' + (e && e.message || ''), 'bad'); }
+    if (!(await A.confirm('Bring back records deleted from the server (no longer in your books)? The company setup will also go back to how it was before the delete.', 'Restore deleted'))) return;
+    try { const n = await A.cloud.restoreDeleted(since); A.toast(n ? n + ' records restored. Reloading the page…' : 'No deleted records found in this period.'); if (n) setTimeout(() => location.reload(), 1100); }
+    catch (e) { A.toast('Could not restore: ' + (e && e.message || ''), 'bad'); }
   };
 
   A.H.csv = (el) => { const k = el.dataset.k; A.deliver('Sahara_' + k + '_FY' + E.fyLabel(A.ui.fy) + '.csv', E.toCSV(A.csvFor(k))); };
@@ -994,7 +994,7 @@
     A.S = E.sampleData(today()); A.S.demo = true; A.ui.fy = E.fyStartYear(today()); A.refresh(); A.toast('Sample data loaded. Nothing is saved until you start your own books.');
   };
   A.H.clearAll = async () => {
-    if (!(await A.confirm('Erase <b>all</b> parties, vouchers and settings?<br>Ek backup file apne aap download ho jayegi, aur server par bhi purani copy safe rahegi.', 'Erase everything', true))) return;
+    if (!(await A.confirm('Erase <b>all</b> parties, vouchers and settings?<br>A backup file will download automatically, and an older copy will also stay safe on the server.', 'Erase everything', true))) return;
     A.autoBackup('erase');
     const pp = A.S.parties.map((p) => p.id), vv = A.S.vouchers.map((v) => v.id), oo = (A.S.pos || []).map((p) => p.id);
     A.S = fresh(); A.store.persistAll(); A.store.purge(pp, vv, oo); A.ui.fy = E.fyStartYear(today()); A.refresh(); A.toast('All data erased');
@@ -1002,7 +1002,7 @@
 
   document.addEventListener('click', (e) => {
     const el = e.target.closest('[data-act]'); if (!el) return;
-    const h = A.H[el.dataset.act]; if (h) { e.preventDefault(); if (A.readOnly && A.WRITE_ACTS && A.WRITE_ACTS.has(el.dataset.act)) { A.readOnlyNotice(); return; } h(el, e); }
+    const h = A.H[el.dataset.act]; if (h) { e.preventDefault(); if (A.readOnly && A.WRITE_ACTS && A.WRITE_ACTS.has(el.dataset.act)) { A.readOnlyNotice(); return; } if (A.isOperator && A.isOperator() && A.OP_BLOCK.has(el.dataset.act)) { A.opNotice(); return; } h(el, e); }
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && A.modals.length && !document.querySelector('.ov.ovtop')) A.closeModal(); });
 

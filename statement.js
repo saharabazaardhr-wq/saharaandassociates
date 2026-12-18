@@ -25,8 +25,8 @@
 
   // ---------- PDF ----------
   A.statementPDF = async function () {
-    const d = stmt(); if (!d) { A.toast('Pehle koi party ya ledger chunein.', 'bad'); return; }
-    try { await A.loadScript('lib/jspdf.umd.min.js'); await A.loadScript('lib/jspdf.plugin.autotable.min.js'); } catch (e) { A.toast('PDF tool load nahi hua. Print karke Save as PDF chunein.', 'bad'); return; }
+    const d = stmt(); if (!d) { A.toast('Choose a party or ledger first.', 'bad'); return; }
+    try { await A.loadScript('lib/jspdf.umd.min.js'); await A.loadScript('lib/jspdf.plugin.autotable.min.js'); } catch (e) { A.toast('The PDF tool did not load. Use Print and choose Save as PDF.', 'bad'); return; }
     const { c, t, p, led } = d, ACC = [15, 76, 92], SOFT = [227, 237, 239], LINE = [201, 211, 214], W = 210, M = 12;
     const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' });
     const txt = (s, x, y, o) => doc.text(String(s), x, y, o);
@@ -64,7 +64,7 @@
 
   // ---------- print ----------
   A.statementPrint = function () {
-    const d = stmt(); if (!d) { A.toast('Pehle koi party ya ledger chunein.', 'bad'); return; }
+    const d = stmt(); if (!d) { A.toast('Choose a party or ledger first.', 'bad'); return; }
     const { c, t, p, led } = d;
     const rows = led.rows.map((r) => '<tr><td>' + fdate(r.date) + '</td><td>' + esc(r.particulars) + (r.narration ? '<div class="s">' + esc(r.narration) + '</div>' : '') + '</td><td>' + esc(E.TYPE_LABEL[r.type] + ' ' + r.no) + '</td><td class="n">' + (r.dr ? fmt(r.dr) : '') + '</td><td class="n">' + (r.cr ? fmt(r.cr) : '') + '</td><td class="n">' + dcTxt(r.bal) + '</td></tr>').join('');
     const addr = p ? [p.address, [p.city, p.state, p.pin].filter(Boolean).join(', '), p.gstin && 'GSTIN: ' + p.gstin, p.phone && 'Phone: ' + p.phone].filter(Boolean).map(esc).join('<br>') : '';
@@ -75,25 +75,25 @@
       + (meaning(d) ? '<div class="m">' + esc(meaning(d)) + '</div>' : '') + (p && led.closing > 0.004 && bankLine(c) ? '<div class="f"><b>Pay to:</b> ' + esc(bankLine(c)) + '</div>' : '') + '<div class="f">This is a computer generated statement. Please report any difference within 7 days.</div></body></html>';
     const fr = document.createElement('iframe'); fr.setAttribute('aria-hidden', 'true'); fr.style.cssText = 'position:fixed;left:-10000px;top:0;width:800px;height:1100px;border:0';
     document.body.appendChild(fr); const w = fr.contentWindow.document; w.open(); w.write(html); w.close();
-    setTimeout(() => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { A.toast('Print yahan available nahi hai. Download PDF use karein.', 'bad'); } setTimeout(() => fr.remove(), 60000); }, 300);
+    setTimeout(() => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { A.toast('Print is not available here. Use Download PDF.', 'bad'); } setTimeout(() => fr.remove(), 60000); }, 300);
   };
 
   // ---------- WhatsApp ----------
   function waText(d) {
-    const { c, p, led } = d; const cn = c.name || 'Hum';
-    let m = 'Namaste ' + (p ? p.name : d.name) + ' ji,\n' + cn + ' ki taraf se aapka statement (' + fdate(d.from) + ' se ' + fdate(d.to) + ').\n';
-    m += Math.abs(led.closing) < 0.005 ? 'Closing balance: nil.' : 'Closing balance: Rs. ' + fmt(Math.abs(led.closing)) + (led.closing > 0 ? ' (aap ko dena hai).' : ' (hum ko dena hai).');
+    const { c, p, led } = d; const cn = c.name || 'Us';
+    let m = 'Dear ' + (p ? p.name : d.name) + ',\nPlease find the statement of account from ' + cn + ' (' + fdate(d.from) + ' to ' + fdate(d.to) + ').\n';
+    m += Math.abs(led.closing) < 0.005 ? 'Closing balance: nil.' : 'Closing balance: Rs. ' + fmt(Math.abs(led.closing)) + (led.closing > 0 ? ' (payable by you).' : ' (payable to you).');
     if (led.closing > 0.004 && c.upi) m += '\nUPI: ' + c.upi;
-    return m + '\nPDF statement alag se bhej rahe hain. Koi farak ho to bataiye.\nDhanyavaad, ' + cn;
+    return m + '\nThe PDF statement is sent separately. Please tell us if you find any difference.\nThank you,\n' + cn;
   }
   A.statementWhatsApp = async function () {
-    const d = stmt(); if (!d) { A.toast('Pehle koi party chunein.', 'bad'); return; }
-    if (!d.p) { A.toast('WhatsApp sirf party ke statement ke liye hai. Upar se party chunein.', 'bad'); return; }
+    const d = stmt(); if (!d) { A.toast('Choose a party first.', 'bad'); return; }
+    if (!d.p) { A.toast('WhatsApp works only for a party statement. Choose a party above.', 'bad'); return; }
     const wa = waNumber(d.p.phone);
-    if (!wa) A.toast('Is party ka phone number nahi hai. WhatsApp mein contact khud chunna padega.');
+    if (!wa) A.toast('This party has no phone number. You will need to choose the contact in WhatsApp yourself.');
     await A.statementPDF();
     window.open('https://wa.me/' + wa + '?text=' + encodeURIComponent(waText(d)), '_blank', 'noopener');
-    A.toast('PDF download ho gaya hai. WhatsApp mein usse attach karke bhej dein.');
+    A.toast('The PDF has been downloaded. Attach it in WhatsApp and send it.');
   };
 
   // ---------- buttons ----------

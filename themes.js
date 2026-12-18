@@ -47,13 +47,13 @@
 
   function body() {
     const t = read();
-    return '<p class="muted thnote">Look chuniye, turant lag jayega. Ye sirf is device par save hota hai. Print aur PDF par asar nahi padta.</p>'
+    return '<p class="muted thnote">Pick a look and it applies at once. It is saved on this device only and does not change print or PDF.</p>'
       + '<div class="thgrid" role="radiogroup" aria-label="Look">' + PALETTES.map((p) =>
         '<button type="button" class="thc' + (t.p === p.id ? ' on' : '') + '" role="radio" aria-checked="' + (t.p === p.id) + '" data-act="themePick" data-v="' + p.id + '">'
         + preview(p) + '<span class="thn">' + esc(p.name) + (t.p === p.id ? ' <em>✓</em>' : '') + '</span><span class="thd">' + esc(p.note) + '</span></button>').join('') + '</div>'
       + '<h3 class="thh">Mode</h3><div class="segs" role="radiogroup" aria-label="Mode">' + MODES.map((m) =>
         '<button type="button" class="seg' + (t.m === m[0] ? ' on' : '') + '" role="radio" aria-checked="' + (t.m === m[0]) + '" data-act="themeMode" data-v="' + m[0] + '">' + m[1] + '</button>').join('') + '</div>'
-      + '<p class="muted thnote">Dark mode mein ek hi dark look rehta hai (Look ka rang sirf Light mode mein dikhta hai).</p>';
+      + '<p class="muted thnote">Dark mode has a single dark look (the look’s colour shows only in Light mode).</p>';
   }
 
   function refreshModal() { const b = document.querySelector('.dlg .thgrid'); if (!b) return; const db = b.closest('.dbody'); if (db) db.innerHTML = body(); }

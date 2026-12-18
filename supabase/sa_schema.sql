@@ -15,6 +15,9 @@ create policy sa_docs_update on public.sa_docs for update to authenticated using
 create policy sa_docs_delete on public.sa_docs for delete to authenticated using ((select public.sa_is_allowed()));
 
 -- Roles and user management (migration "sahara_associates_user_roles"); edge function "sa-admin" does the user admin work.
+-- 2.7.0: roles are admin, user (Accountant), operator (Data Entry Operator) and viewer. Live databases made before 2.7.0 only allow admin and user, so run:
+--   alter table public.sa_allowed drop constraint if exists sa_allowed_role_check;
+--   alter table public.sa_allowed add constraint sa_allowed_role_check check (role in ('admin','user','viewer','operator'));
 alter table public.sa_allowed add column if not exists role text not null default 'user' check (role in ('admin','user'));
 alter table public.sa_allowed add column if not exists managed boolean not null default false;
 alter table public.sa_allowed add column if not exists created_at timestamptz not null default now();

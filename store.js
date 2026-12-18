@@ -65,7 +65,7 @@
           }
           if (this.kind === 'server' && this.dirty() && local) {
             // changes were made while the server could not be reached
-            if (!S || window.confirm('Offline rehte hue kiye gaye changes mile hain. Unhe server par upload karein?\n\nOK = upload karein\nCancel = server ka data lein (offline changes hat jayenge)')) {
+            if (!S || window.confirm('Changes made while offline were found. Upload them to the server?\n\nOK = upload\nCancel = use the server data (the offline changes will be discarded)')) {
               this.reconcile = S ? { p: S.parties.map((x) => x.id), v: S.vouchers.map((x) => x.id), o: (S.pos || []).map((x) => x.id) } : null;
               this.clearDirty(); local.migrate = true; return local;
             }
@@ -93,7 +93,7 @@
       const b = document.getElementById('logoutBtn'); if (!b) return;
       b.hidden = false; b.title = A.cloud.email();
       b.onclick = () => {
-        if (!window.confirm('Logout karein?')) return;
+        if (!window.confirm('Log out?')) return;
         A.cloud.signOut();
         if (!this.dirty()) { try { localStorage.removeItem(LS_KEY); } catch (e) { /* ignore */ } }
         location.reload();
@@ -111,7 +111,7 @@
       if (A.readOnly) return;
       const S = A.S;
       if (!S) return;
-      if (S.demo) { if (!this.demoWarned) { this.demoWarned = true; A.toast('Ye sample data hai, save nahi hoga. Pehle "Start my own books" dabayein.', 'bad'); setTimeout(() => { store.demoWarned = false; }, 8000); } return; }
+      if (S.demo) { if (!this.demoWarned) { this.demoWarned = true; A.toast('This is sample data and will not be saved. First press "Start my own books".', 'bad'); setTimeout(() => { store.demoWarned = false; }, 8000); } return; }
       this.pending++; A.setStatus();
       this.q = this.q.then(() => this.run(op)).catch((e) => { this.failed++; console.warn('Save failed', e); A.toast('Could not save: ' + (e && e.message || 'unknown error'), 'bad'); }).then(() => { this.pending--; A.setStatus(); });
     },

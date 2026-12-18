@@ -5,7 +5,11 @@ Write each change under "Unreleased" while you work. `tools/release.sh` turns it
 
 ## Unreleased
 
-(nothing yet)
+- New user role: Data Entry Operator. In Security > Users, "New user" now offers Admin, Accountant, Data Entry Operator and Viewer, and the role of an existing user can be changed to any of them.
+- A Data Entry Operator sees only the Transactions pages (Quotations, Sales, Purchases, Purchase Orders, Receipts, Payments, Expenses, Contra, Credit and Debit Notes, Journal, Day Book) and Inventory. Dashboard, Parties, Statements, Accounts, Compliance and Setup are hidden, and opening them by link or shortcut returns to Sales. The operator can enter and edit vouchers and add a new party or item from a bill, but cannot delete records, open item profiles, see buy rates and stock value, or change setup, users, backup or import.
+- Viewer role fix: the database now accepts the Viewer and Data Entry Operator roles (earlier it accepted only Admin and Accountant, so creating a Viewer failed).
+- All on-screen text is now plain English (the earlier Hindi-style wording in messages, notes, buttons, WhatsApp and reminder texts has been replaced).
+- Phone and installed-app view: the whole screen is larger (about 12-18 percent), buttons and menu items are bigger to tap, input text is 16 px so the phone does not zoom in when typing, and the screen respects the notch and bottom bar. The F1 shortcut button is hidden on phones.
 
 ## 2.6.2 (2026-12-18)
 
