@@ -5,6 +5,10 @@ Write each change under "Unreleased" while you work. `tools/release.sh` turns it
 
 ## Unreleased
 
+(nothing yet)
+
+## 2.6.2 (2026-12-18)
+
 - Item search in bills, quotations, purchase orders and credit/debit notes is now a proper filtering list under the Description box (like Tally). Type "R" and every item with a word starting with R shows, sorted A to Z, with HSN, stock and rate. It also searches code, barcode, brand and group, and Up/Down + Enter, mouse click or barcode scan + Enter all work. The browser's own long list at the bottom of the screen is gone.
 - "＋ New item" at the bottom of that list opens the item profile with the typed name filled in. After you save, the item is placed on the line with its HSN, GST and rate, and it is found in the list from then on.
 - Inventory now opens grouped: one heading per item group (Dry Fruits, Pulses, Rice, Whole Spices…) showing the number of items, low-stock and needs-details counts and the stock value of that group. Click a heading to open or close the items under it. "Open all" and "Close all" are next to it, and "Full list" brings back the old single list (your choice is remembered). Searching or using a filter opens the matching groups by itself. "Rice" and "rice" are treated as one group.
