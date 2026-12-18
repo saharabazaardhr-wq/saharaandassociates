@@ -397,7 +397,7 @@ select.sm { font-size: 12.5px; padding: 3px 6px; }
 .sf-v { margin-top: 8px; font-size: 11px; color: var(--muted); letter-spacing: .02em; }
 
 /* keyboard shortcuts */
-kbd { font: 600 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 3px 6px; border: 1px solid var(--line, #d8dee6); border-bottom-width: 2px; border-radius: 5px; background: var(--card, #fff); color: inherit; }
+kbd { font: 600 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 3px 6px; border: 1px solid var(--line, #d8dee6); border-bottom-width: 2px; border-radius: 5px; background: var(--panel, #fff); color: inherit; }
 .menu button { display: flex; justify-content: space-between; align-items: center; gap: 14px; }
 .menu .mk { opacity: .75; }
 .nav a kbd.nk { margin-left: auto; font-size: 10px; padding: 2px 5px; background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .22); color: var(--side-text); opacity: .85; }
@@ -544,3 +544,13 @@ table.lines.ws td.mg { min-width: 86px; font-size: 12.5px; } table.lines.ws td.m
 .dlg:has(table.lines.ws) { max-width: min(1400px, 97vw); width: 97vw; }
 table.lines.ws { min-width: 1130px; }
 #wsSec .inl select { min-width: 112px; }
+
+/* ---- Refresh: button, pull-down bar, "new version" bar (sync.js) ---- */
+#refreshBtn .rfi { display: inline-block; }
+#refreshBtn.spin .rfi { animation: rfspin .8s linear infinite; }
+@keyframes rfspin { to { transform: rotate(360deg); } }
+#ptr { position: fixed; top: env(safe-area-inset-top); left: 50%; transform: translate(-50%, -40px); z-index: 90; padding: 6px 16px; border-radius: 999px; background: var(--panel, #fff); color: var(--text); border: 1px solid var(--line, #d8d8d8); box-shadow: 0 4px 14px rgba(0,0,0,.18); font-size: 13px; pointer-events: none; opacity: 0; transition: opacity .12s; white-space: nowrap; }
+#ptr.on { opacity: 1; }
+#updBar { position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 95; display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; border-radius: 999px; background: var(--panel, #fff); color: var(--text); border: 1px solid var(--line, #d8d8d8); box-shadow: 0 6px 20px rgba(0,0,0,.25); font-size: 13px; }
+@media print { #ptr, #updBar, #refreshBtn { display: none !important; } }
+@media (max-width: 860px) { #refreshBtn .rft { display: none; } #refreshBtn { padding-left: 12px; padding-right: 12px; } }

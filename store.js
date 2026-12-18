@@ -84,6 +84,18 @@
       return this.readLocal();
     },
 
+    /** Read the books from the server again (used by the automatic refresh). Returns null when there is nothing to read. */
+    async fetchRemote() {
+      if (this.mode !== 'cloud' || !this.base) return null;
+      const base = this.base, snap = await base.get();
+      if (!snap.exists) return null;
+      const m = clone(snap.data()), years = m.shards || [];
+      const [ps, pq, ...vs] = await Promise.all([base.collection('parties').get(), base.collection('pos').get().catch(() => ({ docs: [] })), ...years.map((y) => base.collection('vch_' + y).get())]);
+      const shardOf = new Map(), vouchers = [];
+      vs.forEach((q, i) => q.docs.forEach((d) => { const v = clone(d.data()); vouchers.push(v); shardOf.set(v.id, years[i]); }));
+      return { meta: m, parties: ps.docs.map((d) => clone(d.data())), pos: pq.docs.map((d) => clone(d.data())), vouchers, shardOf };
+    },
+
     DIRTY: 'sahara-offline-dirty',
     dirty() { try { return localStorage.getItem(this.DIRTY) === '1'; } catch (e) { return false; } },
     markDirty() { try { localStorage.setItem(this.DIRTY, '1'); } catch (e) { /* ignore */ } },
@@ -112,7 +124,7 @@
       const S = A.S;
       if (!S) return;
       if (S.demo) { if (!this.demoWarned) { this.demoWarned = true; A.toast('This is sample data and will not be saved. First press "Start my own books".', 'bad'); setTimeout(() => { store.demoWarned = false; }, 8000); } return; }
-      this.pending++; A.setStatus();
+      this.seq = (this.seq || 0) + 1; this.pending++; A.setStatus();
       this.q = this.q.then(() => this.run(op)).catch((e) => { this.failed++; console.warn('Save failed', e); A.toast('Could not save: ' + (e && e.message || 'unknown error'), 'bad'); }).then(() => { this.pending--; A.setStatus(); });
     },
 
