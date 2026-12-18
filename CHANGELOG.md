@@ -5,6 +5,10 @@ Write each change under "Unreleased" while you work. `tools/release.sh` turns it
 
 ## Unreleased
 
+(nothing yet)
+
+## 2.9.0 (2026-12-19)
+
 - Data Entry Operator limits are now enforced by the database, not only on screen. An operator can still add and edit vouchers and purchase orders, add a new party and item, and add an expense ledger, but the database now refuses deleting records, editing or deleting an existing party, and changing the company setup, tax details, stock or existing ledgers, even if someone calls the database directly. Admin, Accountant and Viewer are not changed. (Needs the database script supabase/sa_operator_limits.sql, applied when this version goes live.)
 - Close the books (month-close lock). Setup > Company Profile has a new "Close the books" box (admin only). Pick the last day of a finished month and press "Close books up to this date": no voucher dated on or before that day can be added, changed or deleted, by anyone, not even an admin, until the admin reopens the books. This covers all voucher forms, Tally import, deleting, moving a voucher to another date, an asset purchase entry, and renaming an item that already has closed vouchers. Quotations and purchase orders are not locked. Every close and reopen is recorded (date, who, what) in the box. The database enforces it too (supabase/sa_period_lock.sql, to be applied together with supabase/sa_operator_limits.sql when the version goes live): only an admin can change the closing date, and nobody else can touch a closed voucher even by a direct database call.
 
