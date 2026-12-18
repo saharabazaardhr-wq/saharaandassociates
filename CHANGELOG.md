@@ -5,6 +5,10 @@ Write each change under "Unreleased" while you work. `tools/release.sh` turns it
 
 ## Unreleased
 
+(nothing yet)
+
+## 2.9.1 (2026-12-19)
+
 - Security page: the list of people who can open the books no longer runs off the screen. Each user is a card (email, role, account type, and the Reset password, Role and Remove access controls that wrap to fit), with a short "What each role can do" guide. Two Hindi texts on the page are now English.
 - Refresh that works on the phone. The phone's own pull-down refresh was switched off in the app, so nothing happened when you tried it. Now: pull the page down from the top and release to refresh; a Refresh button sits next to Menu on every screen; and every minute (also when you return to the app or the internet comes back) the books are read again from the server, so changes made by someone else show up by themselves. Nothing is replaced while a form is open, a field is being typed in, or a save is still going on; the scroll position is kept. When a newer version of the app has been installed, a bar offers "Update now". (New file sync.js.)
 
