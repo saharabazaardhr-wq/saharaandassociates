@@ -15,11 +15,11 @@
     setTimeout(load, 0);
     const pw = '<form id="pwForm" autocomplete="off"><div class="err" id="pwErr" hidden></div><div class="grid g3">'
       + U.field('Current password', '<input type="password" id="pwCur" autocomplete="current-password" required>')
-      + U.field('New password', '<input type="password" id="pwNew" autocomplete="new-password" minlength="8" required>', '', 'Kam se kam 8 characters')
+      + U.field('New password', '<input type="password" id="pwNew" autocomplete="new-password" minlength="8" required>', '', 'At least 8 characters')
       + U.field('Repeat new password', '<input type="password" id="pwNew2" autocomplete="new-password" required>')
       + '</div><div class="row"><button type="submit" class="btn pri" id="pwGo">Change password</button><small class="muted">Login: <b>' + esc(A.cloud.email()) + '</b></small></div></form>'
       + '<div class="note">If this login is also used in other apps (for example Sahara Enviro or Homestay), the new password applies there too.</div>';
-    return head + U.panel('Mera password', pw) + '<div id="secUsersWrap">' + U.panel('Users', '<div class="muted">Loading…</div>') + '</div>';
+    return head + U.panel('My password', pw) + '<div id="secUsersWrap">' + U.panel('Users', '<div class="muted">Loading…</div>') + '</div>';
   };
 
   async function load() {
@@ -33,14 +33,22 @@
     const wrap = document.getElementById('secUsersWrap'); if (!wrap) return;
     if (loadErr) { wrap.innerHTML = U.panel('Users', '<div class="err">' + esc(loadErr) + '</div><p class="muted">The server function is not running yet, or the internet is down.</p>'); return; }
     if (!isAdmin()) { wrap.innerHTML = U.panel('Users', '<p class="muted">Only an admin can manage users. Your role: <b>' + esc(me ? (A.ROLE_LABEL[me.role] || me.role) : '—') + '</b>.</p>'); return; }
-    const rows = (users || []).map((u) => {
-      const self = u.email === (A.cloud.email() || '').toLowerCase();
-      return '<tr><td>' + esc(u.email) + (self ? ' <small class="muted">(you)</small>' : '') + '</td><td>' + U.chip(A.ROLE_LABEL[u.role] || 'Accountant', u.role === 'admin' ? 'good' : u.role === 'viewer' || u.role === 'operator' ? 'warn' : '') + '</td><td><small class="muted">' + (u.managed ? 'Created here' : 'Existing account') + '</small></td>'
-        + '<td class="n">' + (u.managed ? '<button type="button" class="btn sm" data-act="secReset" data-email="' + esc(u.email) + '">Password reset</button> ' : '')
-        + (self ? '' : '<select class="sm" data-act="secRoleSel" data-email="' + esc(u.email) + '" aria-label="Role">' + ['admin', 'user', 'operator', 'viewer'].map((r) => '<option value="' + r + '"' + (u.role === r ? ' selected' : '') + '>' + A.ROLE_LABEL[r] + '</option>').join('') + '</select> <button type="button" class="btn sm dng" data-act="secRemove" data-email="' + esc(u.email) + '">Remove access</button>') + '</td></tr>';
+    const cards = (users || []).map((u) => {
+      const self = u.email === (A.cloud.email() || '').toLowerCase(), em = esc(u.email);
+      const chip = U.chip(A.ROLE_LABEL[u.role] || 'Accountant', u.role === 'admin' ? 'good' : u.role === 'viewer' || u.role === 'operator' ? 'warn' : '');
+      const acts = (u.managed ? '<button type="button" class="btn sm" data-act="secReset" data-email="' + em + '">Reset password</button>' : '')
+        + (self ? '' : '<label class="ulab"><span>Role</span><select class="sm" data-act="secRoleSel" data-email="' + em + '" aria-label="Role">' + ['admin', 'user', 'operator', 'viewer'].map((r) => '<option value="' + r + '"' + (u.role === r ? ' selected' : '') + '>' + A.ROLE_LABEL[r] + '</option>').join('') + '</select></label>'
+          + '<button type="button" class="btn sm dng" data-act="secRemove" data-email="' + em + '">Remove access</button>');
+      return '<div class="ucard"><div class="uhead"><div class="uav" aria-hidden="true">' + esc((u.email || '?').charAt(0).toUpperCase()) + '</div><div class="ubody"><div class="umail">' + em + (self ? ' <small class="muted">(you)</small>' : '') + '</div>'
+        + '<div class="uchips">' + chip + ' <small class="muted">' + (u.managed ? 'Created here' : 'Existing account') + '</small></div></div></div>'
+        + (acts ? '<div class="uact">' + acts + '</div>' : '') + '</div>';
     }).join('');
-    wrap.innerHTML = U.panel('People who can open these books', '<table class="tbl compact"><thead><tr><th>Email</th><th>Role</th><th>Account</th><th class="n">Actions</th></tr></thead><tbody>' + rows + '</tbody></table>'
-      + '<div class="note">Roles: <b>Admin</b> can do everything, including managing users. <b>Accountant</b> can create and edit entries. <b>Data Entry Operator</b> can use only the Transactions pages (sales, purchases, receipts, payments and so on) and Inventory; every other page is closed, and the operator cannot delete records or change setup. <b>Viewer</b> can only look (the database also blocks a viewer’s changes). An admin can add users, reset passwords and remove access. Removing access does not delete the login account; it only stops access to these books.</div>',
+    const roles = '<div class="rolegrid">'
+      + [['Admin', 'Can do everything, including managing users.'], ['Accountant', 'Can create and edit entries.'], ['Data Entry Operator', 'Can use only the Transactions pages and Inventory. Cannot delete records or change setup.'], ['Viewer', 'Can only look. The database also blocks a viewer’s changes.']]
+        .map((r) => '<div class="rolec"><b>' + r[0] + '</b><span>' + r[1] + '</span></div>').join('') + '</div>';
+    wrap.innerHTML = U.panel('People who can open these books', '<div class="ulist">' + cards + '</div>'
+      + '<h4 class="rolehd">What each role can do</h4>' + roles
+      + '<div class="note">An admin can add users, reset passwords and remove access. Removing access does not delete the login account; it only stops access to these books.</div>',
       '<button type="button" class="btn pri sm" data-act="secAdd">＋ New user</button>');
   }
 

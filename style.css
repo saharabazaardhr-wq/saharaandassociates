@@ -554,3 +554,20 @@ table.lines.ws { min-width: 1130px; }
 #updBar { position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 95; display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; border-radius: 999px; background: var(--panel, #fff); color: var(--text); border: 1px solid var(--line, #d8d8d8); box-shadow: 0 6px 20px rgba(0,0,0,.25); font-size: 13px; }
 @media print { #ptr, #updBar, #refreshBtn { display: none !important; } }
 @media (max-width: 860px) { #refreshBtn .rft { display: none; } #refreshBtn { padding-left: 12px; padding-right: 12px; } }
+
+/* ---- Security page: user cards (no sideways scrolling) ---- */
+.ulist { display: grid; gap: 10px; }
+.ucard { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.ucard .uhead { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1 1 260px; }
+.ucard .uav { flex: none; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; background: color-mix(in srgb, var(--accent, #1f5d45) 16%, transparent); color: var(--accent, #1f5d45); }
+.ucard .ubody { min-width: 0; }
+.ucard .umail { font-weight: 600; overflow-wrap: anywhere; }
+.ucard .uchips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 3px; }
+.ucard .uact { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ucard .ulab { display: inline-flex; align-items: center; gap: 6px; }
+.ucard .ulab span { font-size: 12px; color: var(--muted); }
+.rolehd { margin: 18px 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.rolegrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.rolec { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border: 1px solid var(--line2, var(--line)); border-radius: 10px; }
+.rolec span { color: var(--muted); font-size: 13px; }
+@media (max-width: 860px) { .ucard .uact { width: 100%; } .ucard .uact .btn, .ucard .uact .ulab { flex: 1 1 auto; } .ucard .uact select { width: 100%; } .ucard .ulab { flex: 1 1 100%; } }
