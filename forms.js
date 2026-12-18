@@ -127,7 +127,7 @@
     const S = A.S, isQT = type === 'quote', isSale = type === 'sale' || type === 'cnote' || isQT, isPO = type === 'po' || isQT, isNote = type === 'cnote' || type === 'dnote', isCN = type === 'cnote';
     const old = id ? (isPO ? S.pos : S.vouchers).find((x) => x.id === id) : null;
     const date0 = old ? old.date : A.defaultDate();
-    const f = old ? JSON.parse(JSON.stringify(old)) : { type, date: date0, no: isQT ? E.nextQuoteNo(S, date0) : isPO ? E.nextPoNo(S, date0) : E.nextNo(S, type, date0), partyId: (preset && preset.partyId) || '', refNo: '', dueDate: '', narration: '', itc: true, expected: '', terms: '', shipTo: '', poId: (preset && preset.poId) || undefined, quoteId: (preset && preset.quoteId) || undefined, lines: (preset && preset.lines) || [{ desc: '', hsn: '', qty: '', unit: 'Nos', rate: '', disc: 0, gst: S.tax.defaultGst }] };
+    const f = old ? JSON.parse(JSON.stringify(old)) : { type, date: date0, no: isQT ? E.nextQuoteNo(S, date0) : isPO ? E.nextPoNo(S, date0) : E.nextNo(S, type, date0), partyId: (preset && preset.partyId) || '', refNo: '', dueDate: '', narration: '', itc: true, expected: '', terms: '', shipTo: isPO && !isQT ? (S.company.poShipTo || '') : '', billTo: isPO && !isQT ? (S.company.poBillTo || '') : '', poId: (preset && preset.poId) || undefined, quoteId: (preset && preset.quoteId) || undefined, lines: (preset && preset.lines) || [{ desc: '', hsn: '', qty: '', unit: 'Nos', rate: '', disc: 0, gst: S.tax.defaultGst }] };
     const SC = !old && preset && preset.scan;
     if (SC) { if (SC.date) f.date = SC.date; f.refNo = SC.refNo || ''; f.lines = SC.lines; f.no = E.nextNo(S, type, f.date); f.narration = 'Scanned bill'; }
     if (!old && preset && preset.narration) f.narration = preset.narration;
@@ -160,7 +160,7 @@
       + '<div class="scroll"><table class="lines"><thead><tr><th>#</th><th>Description</th><th>HSN / SAC</th><th class="n">Qty</th><th>Unit</th><th class="n" id="thRate">Rate ₹</th><th class="n">Disc %</th><th>GST</th><th class="n" id="thAmt">Amount ₹</th><th></th></tr></thead><tbody id="lineBody">' + f.lines.map(lineRow).join('') + '</tbody></table></div>'
       + (A.itemPick && ((mk) => A.itemPick.set((S.items || []).filter((it) => it.active !== false).map(mk), mk))((it) => { const m = stockMap.get(E.itemKey(it.name)), st = m ? m.onHand : 0; return { name: it.name, code: it.code || '', barcode: it.barcode || '', brand: it.brand || '', group: it.group || '', hsn: it.hsn || '', unit: it.unit || '', kind: it.kind, stock: st, low: type === 'sale' && it.kind !== 'service' && st <= 0, rate: itemRate(it), sub: [it.code && 'Code ' + it.code, it.brand, it.group].filter(Boolean).join(' · ') }; }), '')
       + '<div class="row between"><div class="row"><button type="button" class="btn sm" data-act="lnAdd">＋ Add item</button>' + (type === 'sale' ? '<button type="button" class="btn sm" data-act="impOpen">⇩ Import from purchase bill</button>' : '') + '</div><div class="totbox" id="ifTot"></div></div>'
-      + '<div class="grid g3">' + field(isQT ? 'Notes' : isPO ? 'Notes to supplier' : 'Narration / notes', '<textarea name="narration" rows="2">' + esc(f.narration || '') + '</textarea>', 'w2') + (isPO ? (isQT ? '' : field('Delivery address', '<textarea name="shipTo" rows="2" placeholder="Blank = our company address">' + esc(f.shipTo || '') + '</textarea>')) + field(isQT ? 'Terms (price validity, payment, delivery)' : 'Payment & delivery terms', '<textarea name="terms" rows="2" placeholder="' + (isQT ? 'e.g. 50% advance, balance on delivery. Prices valid for 15 days.' : 'e.g. Payment within 30 days of delivery') + '">' + esc(f.terms || '') + '</textarea>', 'w2') : (isNote ? '<label class="chk"><input type="checkbox" name="stockEffect"' + (f.stockEffect !== false ? ' checked' : '') + '><span>Goods returned — update stock<small>Untick for a rate or discount adjustment with no goods coming back.</small></span></label>' : '') + (isSale ? '' : '<label class="chk"><input type="checkbox" name="itc"' + (f.itc !== false ? ' checked' : '') + '><span>Claim input tax credit on this bill<small>Untick if credit is blocked; GST then becomes part of the purchase cost.</small></span></label>')) + '</div></form>';
+      + '<div class="grid g3">' + field(isQT ? 'Notes' : isPO ? 'Notes to supplier' : 'Narration / notes', '<textarea name="narration" rows="2">' + esc(f.narration || '') + '</textarea>', 'w2') + (isPO ? (isQT ? '' : field('Bill to (invoice address)', '<textarea name="billTo" rows="3" placeholder="Blank = our company address">' + esc(f.billTo || '') + '</textarea>') + field('Ship to (deliver goods here)', '<textarea name="shipTo" rows="3" placeholder="Blank = same as Bill to">' + esc(f.shipTo || '') + '</textarea>')) + field(isQT ? 'Terms (price validity, payment, delivery)' : 'Payment & delivery terms', '<textarea name="terms" rows="2" placeholder="' + (isQT ? 'e.g. 50% advance, balance on delivery. Prices valid for 15 days.' : 'e.g. Payment within 30 days of delivery') + '">' + esc(f.terms || '') + '</textarea>', 'w2') : (isNote ? '<label class="chk"><input type="checkbox" name="stockEffect"' + (f.stockEffect !== false ? ' checked' : '') + '><span>Goods returned — update stock<small>Untick for a rate or discount adjustment with no goods coming back.</small></span></label>' : '') + (isSale ? '' : '<label class="chk"><input type="checkbox" name="itc"' + (f.itc !== false ? ' checked' : '') + '><span>Claim input tax credit on this bill<small>Untick if credit is blocked; GST then becomes part of the purchase cost.</small></span></label>')) + '</div></form>';
     const ov = A.openModal({ title: (old ? 'Edit ' : 'New ') + (isQT ? 'quotation' : isPO ? 'purchase order' : type === 'cnote' ? 'credit note' : type === 'dnote' ? 'debit note' : isSale ? 'sale invoice' : 'purchase bill'), size: 'xl', body, foot: '<button type="button" class="btn" data-act="mClose">Cancel</button><button type="button" class="btn pri" id="invSave">Save ' + (isQT ? 'quotation' : isPO ? 'purchase order' : isCN ? 'credit note' : type === 'dnote' ? 'debit note' : isSale ? 'invoice' : 'bill') + '</button>' });
     const form = ov.querySelector('#invForm'), tb = ov.querySelector('#lineBody');
     const g = (n) => form.elements[n];
@@ -246,7 +246,7 @@
       const lines = readLines().filter((l) => l.desc || num(l.qty) || num(l.rate));
       if (isPO) {
         const eb0 = ov.querySelector('#ifErr');
-        const o = (isQT ? E.buildQuote : E.buildPO)(S, Object.assign({}, old || {}, { id: old ? old.id : 'o' + E.uid(), ts: old ? old.ts : Date.now(), state: old ? old.state : 'open', date: g('date').value, no: g('no').value.trim(), partyId: g('partyId').value, refNo: g('refNo').value.trim(), expected: g('expected').value, narration: g('narration').value.trim(), shipTo: g('shipTo') ? g('shipTo').value.trim() : '', terms: g('terms').value.trim(), lines, interstate: inter(), taxMode: f.taxMode }));
+        const o = (isQT ? E.buildQuote : E.buildPO)(S, Object.assign({}, old || {}, { id: old ? old.id : 'o' + E.uid(), ts: old ? old.ts : Date.now(), state: old ? old.state : 'open', date: g('date').value, no: g('no').value.trim(), partyId: g('partyId').value, refNo: g('refNo').value.trim(), expected: g('expected').value, narration: g('narration').value.trim(), shipTo: g('shipTo') ? g('shipTo').value.trim() : '', billTo: g('billTo') ? g('billTo').value.trim() : '', terms: g('terms').value.trim(), lines, interstate: inter(), taxMode: f.taxMode }));
         const err0 = (isQT ? E.validateQuote : E.validatePO)(S, o);
         lines.forEach((l, i) => { if (!l.desc) err0.push('Item ' + (i + 1) + ' needs a description.'); });
         if (err0.length) { eb0.hidden = false; eb0.innerHTML = err0.map(esc).join('<br>'); eb0.scrollIntoView({ block: 'nearest' }); return; }
@@ -533,7 +533,7 @@
     '.inv .strip{display:grid;grid-template-columns:repeat(4,1fr);margin:0 18px;border:1px solid #c9d3d6;background:#f1f6f7}',
     '.inv .strip>div{padding:6px 10px;border-right:1px solid #c9d3d6}.inv .strip>div:last-child{border-right:0}',
     '.inv .strip small{display:block;color:#5b6b71;font-size:9.5px;text-transform:uppercase;letter-spacing:.07em}.inv .strip b{font-size:13px}',
-    '.inv .parties{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 18px 0}',
+    '.inv .parties{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 18px 0}.inv .parties.p3{grid-template-columns:1fr 1fr 1fr;gap:8px;font-size:12px}',
     '.inv .box{border:1px solid #c9d3d6;border-radius:3px;overflow:hidden}.inv .box h4{margin:0;padding:4px 10px;background:#e3edef;color:#0f4c5c;font-size:10px;text-transform:uppercase;letter-spacing:.08em}.inv .box>div{padding:7px 10px}',
     '.inv .tw{margin:12px 18px 0;overflow-x:auto;flex:1 1 auto;display:flex;flex-direction:column}.inv .items{width:100%;min-width:560px;border-collapse:collapse;flex:1 1 auto}.inv .items tr.fill td{height:100%;padding:0;border-top:0;background:#fff!important}',
     '.inv .items th{background:#0f4c5c;color:#fff;font-size:10.5px;padding:6px;text-align:left;border:1px solid #0f4c5c}.inv .items td{padding:5px 6px;border:1px solid #c9d3d6;vertical-align:top}',
@@ -546,7 +546,7 @@
     '.inv .foot{display:grid;grid-template-columns:1.3fr 1fr;gap:14px;margin:14px 18px 0}.inv .foot h4{margin:0 0 3px;font-size:10px;color:#0f4c5c;text-transform:uppercase;letter-spacing:.08em}.inv .foot p{margin:0 0 8px;font-size:11.5px}',
     '.inv .sign{text-align:right;border:1px solid #c9d3d6;border-radius:3px;padding:8px 10px;min-height:96px;display:flex;flex-direction:column;justify-content:space-between}.inv .sign .ln{border-top:1px solid #555;padding-top:3px;font-size:11.5px}',
     '.inv .decl{margin:12px 18px 8px;font-size:10.5px;color:#555}.inv .cg{margin:auto 0 0;padding:6px;text-align:center;font-size:10px;color:#6a797f;border-top:1px solid #e1e8ea}.inv small{color:#5b6b71}',
-    '@media(max-width:560px){.inv .strip{grid-template-columns:1fr 1fr}.inv .parties,.inv .sum,.inv .foot{grid-template-columns:1fr}.inv .ihead{flex-direction:column}}',
+    '@media(max-width:560px){.inv .strip{grid-template-columns:1fr 1fr}.inv .parties,.inv .parties.p3,.inv .sum,.inv .foot{grid-template-columns:1fr}.inv .ihead{flex-direction:column}}',
   ].join('');
   const INV_CSS = 'body{font:13px/1.45 Arial,Helvetica,sans-serif;margin:0;padding:24px;background:#fff}.inv{max-width:820px;margin:0 auto}' + INVC;
   (function () { const s = document.createElement('style'); s.id = 'invCss'; s.textContent = INVC; document.head.appendChild(s); })();
@@ -560,6 +560,20 @@
   const docById = (id) => A.S.vouchers.find((x) => x.id === id) || (A.S.pos || []).find((x) => x.id === id) || null;
   const docLabel = (v) => (v.type === 'quote' ? 'Quotation ' : v.type === 'po' ? 'Purchase order ' : v.type === 'sale' ? 'Invoice ' : v.type === 'cnote' ? 'Credit note ' : v.type === 'dnote' ? 'Debit note ' : 'Bill ');
   const docFile = (v) => (v.type === 'quote' ? 'Quotation_' : v.type === 'po' ? 'PO_' : v.type === 'sale' ? 'Invoice_' : v.type === 'cnote' ? 'CreditNote_' : v.type === 'dnote' ? 'DebitNote_' : 'Bill_');
+  // Purchase order: "Bill to" (invoice address) and "Ship to" (delivery address), the way Tally prints them.
+  const poAddr = (v, c, t) => {
+    const co = c.legalName || c.name, split = (s) => String(s || '').split('\n').map((x) => x.trim()).filter(Boolean);
+    const comp = [c.address, [c.city, c.state, c.pin].filter(Boolean).join(', '), c.stateCode && 'State code: ' + c.stateCode].filter(Boolean);
+    // typed address: its first line is the name (bold); blank: our company name and address
+    const block = (typed, fallbackAddr) => { const a = split(typed); return a.length ? [{ s: a[0], b: 1 }].concat(a.slice(1)) : [{ s: co, b: 1 }].concat(fallbackAddr); };
+    const L = (a) => a.filter(Boolean).map((s) => (typeof s === 'string' ? { s } : s));
+    const bill = block(v.billTo, comp), ship = block(v.shipTo, v.billTo ? split(v.billTo).slice(1) : comp);
+    return {
+      bill: L(bill.concat([c.phone && 'Phone: ' + c.phone, c.email, t.gstin && 'GSTIN: ' + t.gstin, t.pan && 'PAN: ' + t.pan])),
+      ship: L(ship.concat([c.phone && 'Phone: ' + c.phone])),
+    };
+  };
+  const poHtml = (a) => a.map((l) => (l.b ? '<b>' + esc(l.s) + '</b>' : esc(l.s))).join('<br>');
   function invoiceHTML(v) {
     const S = A.S, c = S.company, t = S.tax, p = S.parties.find((x) => x.id === v.partyId) || { name: '(deleted party)' };
     const po = v.type === 'po', qt = v.type === 'quote', isCN = v.type === 'cnote', isDN = v.type === 'dnote';
@@ -582,8 +596,8 @@
     const cell = (k, val) => '<div><small>' + k + '</small><b>' + val + '</b></div>';
     const strip = qt ? '<div class="strip">' + cell('Quotation no', esc(v.no)) + cell('Date', fdate(v.date)) + cell('Valid until', v.expected ? fdate(v.expected) : '—') + cell('Place of supply', esc(posTxt)) + '</div>' : po ? '<div class="strip">' + cell('PO no', esc(v.no)) + cell('Date', fdate(v.date)) + cell('Expected delivery', v.expected ? fdate(v.expected) : '—') + cell('Supplier ref', esc(v.refNo || '—')) + '</div>' : '<div class="strip">' + (isCN ? cell('Credit note no', esc(v.no)) + cell('Date', fdate(v.date)) + cell('Against invoice / reason', esc(v.refNo || '—')) + cell('Place of supply', esc(posTxt)) : isDN ? cell('Debit note no', esc(v.no)) + cell('Date', fdate(v.date)) + cell('Against bill / reason', esc(v.refNo || '—')) + cell('Goods returned', v.stockEffect === false ? 'No' : 'Yes') : (sale ? cell('Invoice no', esc(v.no)) : cell('Supplier invoice', esc(v.refNo || '—'))) + cell('Date', fdate(v.date)) + cell('Due date', v.dueDate ? fdate(v.dueDate) : '—') + (sale ? cell('Place of supply', esc(posTxt)) : cell('Our ref', esc(v.no)))) + '</div>';
     const supply = 'Supply type: <b>' + (inter ? 'Inter-state (IGST)' : 'Intra-state (CGST + SGST)') + '</b><br>' + (sale ? '' : 'Place of supply: <b>' + esc(posTxt) + '</b><br>') + 'Reverse charge: <b>No</b>' + (sale && !isCN && v.refNo ? '<br>Customer PO / ref: <b>' + esc(v.refNo) + '</b>' : '') + (v.narration ? '<br>' + esc(v.narration) : '');
-    const poBox = '<div class="box"><h4>Order placed by / Deliver to</h4><div>' + (v.shipTo ? '<b>Deliver to:</b><br>' + esc(v.shipTo).replace(/\n/g, '<br>') + '<br><br>' : '') + partyBlock(p, c, t, true) + '</div></div>';
-    const parties = po ? '<div class="parties"><div class="box"><h4>Supplier</h4><div>' + partyBlock(p, c, t, false) + '</div></div>' + poBox + '</div>' : '<div class="parties"><div class="box"><h4>' + (sale ? 'Bill to' : 'Supplier') + '</h4><div>' + partyBlock(p, c, t, false) + '</div></div><div class="box"><h4>' + (sale ? 'Supply details' : 'Billed to (us)') + '</h4><div>' + (sale ? supply : partyBlock(p, c, t, true) + '<br>' + supply.replace(/<br>Reverse charge[\s\S]*$/, '')) + '</div></div></div>';
+    const pa = po ? poAddr(v, c, t) : null;
+    const parties = po ? '<div class="parties p3"><div class="box"><h4>Supplier</h4><div>' + partyBlock(p, c, t, false) + '</div></div><div class="box"><h4>Bill to</h4><div>' + poHtml(pa.bill) + '</div></div><div class="box"><h4>Ship to (deliver goods here)</h4><div>' + poHtml(pa.ship) + '</div></div></div>' : '<div class="parties"><div class="box"><h4>' + (sale ? 'Bill to' : 'Supplier') + '</h4><div>' + partyBlock(p, c, t, false) + '</div></div><div class="box"><h4>' + (sale ? 'Supply details' : 'Billed to (us)') + '</h4><div>' + (sale ? supply : partyBlock(p, c, t, true) + '<br>' + supply.replace(/<br>Reverse charge[\s\S]*$/, '')) + '</div></div></div>';
     const items = '<div class="tw"><table class="items"><thead><tr><th>#</th><th>Description</th><th>HSN/SAC</th><th class="n">Qty</th><th class="n">Rate' + (incl ? ' (incl. GST)' : '') + '</th>' + (hasDisc ? '<th class="n">Disc</th>' : '') + '<th class="n">Taxable</th>' + (inter ? '<th class="n">IGST</th>' : '<th class="n">CGST</th><th class="n">SGST</th>') + '<th class="n">Total</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
     const tot = '<table class="tot"><tbody><tr><td>Taxable value</td><td class="n">' + fmt(v.taxable) + '</td></tr>' + (inter ? '<tr><td>IGST</td><td class="n">' + fmt(v.igst) + '</td></tr>' : '<tr><td>CGST</td><td class="n">' + fmt(v.cgst) + '</td></tr><tr><td>SGST</td><td class="n">' + fmt(v.sgst) + '</td></tr>') + (v.roundOff ? '<tr><td>Round off</td><td class="n">' + fmt(v.roundOff) + '</td></tr>' : '') + '<tr class="g"><td>Grand total</td><td class="n">₹ ' + fmt(v.total) + '</td></tr></tbody></table>';
     const sum = '<div class="sum"><div><div class="wd"><small>Amount in words</small><b>' + esc(E.numToWords(v.total)) + '</b></div><table class="hsn"><thead><tr><th>HSN/SAC</th><th class="n">Taxable</th><th class="n">Rate</th>' + (inter ? '<th class="n">IGST</th>' : '<th class="n">CGST</th><th class="n">SGST</th>') + '<th class="n">Total tax</th></tr></thead><tbody>' + hrows + '</tbody></table></div><div>' + tot + '</div></div>';
@@ -686,11 +700,12 @@
       // parties
       const bw = (W - 2 * M - 4) / 2, lh = f(4.2);
       const supply = ['Supply type: ' + (inter ? 'Inter-state (IGST)' : 'Intra-state (CGST + SGST)')].concat(sale ? ['Reverse charge: No'] : ['Place of supply: ' + posTxt]).concat(sale && !isCN && v.refNo ? ['Customer PO / ref: ' + v.refNo] : []).concat(v.narration ? [v.narration] : []).map((s) => ({ s }));
-      const mk = (x, head, lines) => { doc.setFontSize(f(9)); const w = []; lines.forEach((l) => doc.splitTextToSize(String(l.s), bw - 6).forEach((s) => w.push({ s, b: l.b }))); return { x, head, w, h: f(8) + w.length * lh + f(2) }; };
-      const ship = po && v.shipTo ? [{ s: 'Deliver to:', b: 1 }].concat(String(v.shipTo).split('\n').map((s) => ({ s })), [{ s: ' ' }]) : [];
-      const L = mk(M, sale ? 'Bill to' : 'Supplier', who(false)), Rb = mk(M + bw + 4, po ? 'Order placed by / Deliver to' : sale ? 'Supply details' : 'Billed to (us)', po ? ship.concat(who(true)) : sale ? supply : who(true).concat(supply.slice(0, 1)));
-      const bh = Math.max(L.h, Rb.h); need(bh);
-      [L, Rb].forEach((bx) => { doc.setDrawColor(...LINE); doc.rect(bx.x, y, bw, bh); doc.setFillColor(...SOFT); doc.rect(bx.x, y, bw, f(5.6), 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(f(7)); doc.setTextColor(...ACC); txt(bx.head.toUpperCase(), bx.x + 3, y + f(3.9)); doc.setTextColor(0); doc.setFontSize(f(9));
+      const mk = (x, head, lines, bwid) => { bwid = bwid || bw; doc.setFontSize(f(9)); const w = []; lines.forEach((l) => doc.splitTextToSize(String(l.s), bwid - 6).forEach((s) => w.push({ s, b: l.b }))); return { x, head, w, bw: bwid, h: f(8) + w.length * lh + f(2) }; };
+      const pa = po ? poAddr(v, c, t) : null, b3 = (W - 2 * M - 8) / 3;
+      const boxes = po ? [mk(M, 'Supplier', who(false), b3), mk(M + b3 + 4, 'Bill to', pa.bill, b3), mk(M + 2 * (b3 + 4), 'Ship to (deliver goods here)', pa.ship, b3)]
+        : [mk(M, sale ? 'Bill to' : 'Supplier', who(false)), mk(M + bw + 4, sale ? 'Supply details' : 'Billed to (us)', sale ? supply : who(true).concat(supply.slice(0, 1)))];
+      const bh = Math.max(...boxes.map((b) => b.h)); need(bh);
+      boxes.forEach((bx) => { doc.setDrawColor(...LINE); doc.rect(bx.x, y, bx.bw, bh); doc.setFillColor(...SOFT); doc.rect(bx.x, y, bx.bw, f(5.6), 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(f(7)); doc.setTextColor(...ACC); txt(bx.head.toUpperCase(), bx.x + 3, y + f(3.9)); doc.setTextColor(0); doc.setFontSize(f(9));
         bx.w.forEach((l, i) => { doc.setFont('helvetica', l.b ? 'bold' : 'normal'); txt(l.s, bx.x + 3, y + f(10.4) + i * lh); }); });
       y += bh + f(5);
       // items (tax rate is shown under the amount only while there is room; the HSN summary always carries the rates)
@@ -1037,7 +1052,7 @@
       e.preventDefault();
       const d = read(f), c = A.S.company;
       if (!d.name.trim()) { A.toast('Enter the business name.', 'bad'); return; }
-      ['name', 'legalName', 'constitution', 'phone', 'email', 'website', 'address', 'city', 'pin', 'bankName', 'branch', 'bankAcc', 'ifsc', 'upi', 'invPrefix', 'signatory', 'terms'].forEach((k) => { c[k] = (d[k] || '').trim(); });
+      ['name', 'legalName', 'constitution', 'phone', 'email', 'website', 'address', 'city', 'pin', 'bankName', 'branch', 'bankAcc', 'ifsc', 'upi', 'invPrefix', 'signatory', 'terms', 'poBillTo', 'poShipTo'].forEach((k) => { c[k] = (d[k] || '').trim(); });
       c.ifsc = c.ifsc.toUpperCase(); c.stateCode = d.stateCode; c.state = E.stateName(d.stateCode);
       if (d.booksFrom && d.booksFrom !== A.S.booksFrom) { A.S.booksFrom = d.booksFrom; A.ui.fy = Math.max(E.fyStartYear(d.booksFrom), A.ui.fy); }
       A.S.stock.opening = r2(num(d.openingStock));

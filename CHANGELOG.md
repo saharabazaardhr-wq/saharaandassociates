@@ -5,7 +5,8 @@ Write each change under "Unreleased" while you work. `tools/release.sh` turns it
 
 ## Unreleased
 
-(nothing yet)
+- Purchase orders now show three boxes: Supplier, Bill to and Ship to (the way Tally prints them), on screen, in print and in the PDF. Each order has a "Bill to (invoice address)" and a "Ship to (deliver goods here)" box. Blank Bill to uses the company address; blank Ship to repeats the Bill to address.
+- Company Profile has a new "Purchase order addresses" panel. Whatever you save there (for example the Gurugram Manesar bill-to address and the Dharuhera delivery address) is filled into every new purchase order, and you can still change it on any order. Older orders that only had a delivery address still print correctly.
 
 ## 2.7.0 (2026-12-18)
 

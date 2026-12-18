@@ -638,11 +638,12 @@
       { k: 'phone', l: 'Phone' }, { k: 'email', l: 'Email', t: 'email' }, { k: 'website', l: 'Website' },
     ];
     const ad = [{ k: 'address', l: 'Address', t: 'textarea', rows: 2, c: 'w2' }, { k: 'city', l: 'City' }, { k: 'stateCode', l: 'State', t: 'select', o: stateOpts() }, { k: 'pin', l: 'PIN code', a: ' inputmode="numeric" maxlength="6"' }];
+    const poa = [{ k: 'poBillTo', l: 'Bill to (invoice address)', t: 'textarea', rows: 3, c: 'w2' }, { k: 'poShipTo', l: 'Ship to (delivery address)', t: 'textarea', rows: 3, c: 'w2' }];
     const bk = [{ k: 'bankName', l: 'Bank name' }, { k: 'branch', l: 'Branch' }, { k: 'bankAcc', l: 'Account number' }, { k: 'ifsc', l: 'IFSC', a: ' autocapitalize="characters"' }, { k: 'upi', l: 'UPI ID' }];
     const iv = [{ k: 'invPrefix', l: 'Invoice number prefix', h: 'Numbers look like INV/2026-27/0001' }, { k: 'signatory', l: 'Authorised signatory' }, { k: 'terms', l: 'Terms and conditions on invoice', t: 'textarea', rows: 4, c: 'w3' }];
     const books = '<div class="grid g3"><label class="fld"><span>Books begin on</span><input type="date" name="booksFrom" value="' + A.S.booksFrom + '"><small>First day of the financial year you start with. Opening balances are as on this date.</small></label><label class="fld"><span>Opening stock value</span><input type="number" step="any" name="openingStock" value="' + (A.S.stock.opening || '') + '" placeholder="0.00"><small>Stock in hand on the day books begin.</small></label></div>';
     return pageHead('Company Profile', 'These details appear on your invoices and statements.', '')
-      + '<form id="coForm" autocomplete="off">' + panel('Identity and contact', '<div class="grid g4">' + fields(id, c) + '</div>') + panel('Address', '<div class="grid g4">' + fields(ad, c) + '</div>') + panel('Bank details for invoices', '<div class="grid g3">' + fields(bk, c) + '</div>') + panel('Invoice settings', '<div class="grid g3">' + fields(iv, c) + '</div>') + panel('Books', books)
+      + '<form id="coForm" autocomplete="off">' + panel('Identity and contact', '<div class="grid g4">' + fields(id, c) + '</div>') + panel('Address', '<div class="grid g4">' + fields(ad, c) + '</div>') + panel('Purchase order addresses', '<p class="muted sm">Printed on every purchase order as Bill to and Ship to. You can still change them on each order. Leave blank to use the address above.</p><div class="grid g4">' + fields(poa, c) + '</div>') + panel('Bank details for invoices', '<div class="grid g3">' + fields(bk, c) + '</div>') + panel('Invoice settings', '<div class="grid g3">' + fields(iv, c) + '</div>') + panel('Books', books)
       + '<div class="stickybar"><button type="submit" class="btn pri">Save company profile</button></div></form>';
   };
 
