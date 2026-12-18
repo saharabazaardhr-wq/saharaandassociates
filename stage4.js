@@ -10,7 +10,7 @@
   // The database also refuses writes from a viewer, this part only makes the screen honest about it.
   // =====================================================================
   A.ROLE_LABEL = { admin: 'Admin', user: 'Accountant', viewer: 'Viewer', operator: 'Data Entry Operator' };
-  const WRITE_ACTS = ['itemCodes', 'dueDone', 'newV', 'newVParty', 'vEdit', 'vEdit2', 'vDel', 'vSettle', 'newPO', 'poEdit', 'poEdit2', 'poRecv', 'poRecv2', 'poState', 'poDel',
+  const WRITE_ACTS = ['lockSet', 'lockOpen', 'itemCodes', 'dueDone', 'newV', 'newVParty', 'vEdit', 'vEdit2', 'vDel', 'vSettle', 'newPO', 'poEdit', 'poEdit2', 'poRecv', 'poRecv2', 'poState', 'poDel',
     'newQuote', 'qtEdit', 'qtEdit2', 'qtState', 'qtDel', 'qtConvert', 'qtConvert2', 'newParty', 'editParty', 'delParty', 'newItem', 'editItem', 'delItem',
     'newAcct', 'editAcct', 'delAcct', 'rcTick', 'rcAll', 'rcNone', 'rcImport', 'assetAdd', 'assetEdit', 'assetDel', 'depPost', 'importJSON', 'startFresh',
     'loadSample', 'clearAll', 'histRestore', 'histRestoreAll', 'scanBill', 'tallyRead', 'tallyGo', 'secAdd', 'secReset', 'secRole', 'secRemove', 'ifNewParty'];
@@ -22,7 +22,7 @@
   // Data Entry Operator: sees the Transactions pages and Inventory only. These screens are hidden and blocked here;
   // the books data itself still loads on the device like for every login.
   const OP_ROUTES = new Set(['quotes', 'sales', 'purchases', 'po', 'receipts', 'payments', 'expenses', 'contra', 'cnotes', 'dnotes', 'journals', 'daybook', 'items']);
-  const OP_BLOCK = ['vDel', 'poDel', 'qtDel', 'delParty', 'delItem', 'delAcct', 'newAcct', 'editAcct', 'editParty', 'assetAdd', 'assetEdit', 'assetDel', 'depPost', 'rcTick', 'rcAll', 'rcNone', 'rcImport',
+  const OP_BLOCK = ['lockSet', 'lockOpen', 'vDel', 'poDel', 'qtDel', 'delParty', 'delItem', 'delAcct', 'newAcct', 'editAcct', 'editParty', 'assetAdd', 'assetEdit', 'assetDel', 'depPost', 'rcTick', 'rcAll', 'rcNone', 'rcImport',
     'importJSON', 'startFresh', 'loadSample', 'clearAll', 'histRestore', 'histRestoreAll', 'tallyRead', 'tallyGo', 'secAdd', 'secReset', 'secRole', 'secRemove', 'itemCodes', 'dueDone'];
   A.OP_BLOCK = new Set(OP_BLOCK);
   A.opHome = 'sales';

@@ -1010,9 +1010,44 @@
   const settleOf = (v) => r2(num(v.amount) + num(v.tds));
   const voucherAmount = (v) => (v.type === 'journal' ? r2((v.entries || []).reduce((s, e) => s + num(e.dr), 0)) : v.type === 'sale' || v.type === 'purchase' || v.type === 'expense' || v.type === 'cnote' || v.type === 'dnote' ? num(v.total) : num(v.amount));
 
+  // ---------- closing the books (period lock) ----------
+  // state.lockedUpto = 'YYYY-MM-DD': no voucher dated on or before it can be added, changed or deleted until an admin reopens the books.
+  const fmtLockDate = (d) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || ''); return m ? (+m[3]) + ' ' + MONTHS[+m[2] - 1] + ' ' + m[1] : String(d || ''); };
+  function isLocked(state, date) { const u = state && state.lockedUpto; return !!(u && date && String(date) <= u); }
+  const lockText = (state, what) => 'Books are closed up to ' + fmtLockDate(state.lockedUpto) + '. ' + what + ' An admin must reopen the books (Setup > Company Profile) first.';
+  /** Text if saving voucher v (it may replace an older copy with the same id) would touch a closed month, else ''. */
+  function lockProblem(state, v) {
+    if (!state || !state.lockedUpto || !v) return '';
+    const old = (state.vouchers || []).find((x) => x.id === v.id);
+    if (isLocked(state, v.date) || (old && isLocked(state, old.date))) return lockText(state, 'An entry dated up to then cannot be added or changed.');
+    return '';
+  }
+  /** Text if deleting voucher id would touch a closed month (the entry itself, or an entry matched to it), else ''. */
+  function lockDeleteProblem(state, id) {
+    if (!state || !state.lockedUpto) return '';
+    const v = (state.vouchers || []).find((x) => x.id === id); if (!v) return '';
+    if (isLocked(state, v.date)) return lockText(state, 'This entry cannot be deleted.');
+    const m = (state.vouchers || []).find((x) => isLocked(state, x.date) && (x.alloc || []).some((a) => a.ref === id));
+    if (m) return lockText(state, (TYPE_LABEL[m.type] || 'An entry') + ' ' + m.no + ' in a closed month is matched to this entry, so it cannot be deleted.');
+    return '';
+  }
+  /** Text if removing purchase order poId would change a purchase bill in a closed month, else ''. */
+  function lockPoProblem(state, poId) {
+    if (!state || !state.lockedUpto) return '';
+    const v = (state.vouchers || []).find((x) => x.poId === poId && isLocked(state, x.date));
+    return v ? lockText(state, 'Purchase bill ' + v.no + ' in a closed month is linked to this order.') : '';
+  }
+  /** Text if renaming an item would rewrite a voucher in a closed month, else ''. */
+  function lockItemProblem(state, itemName) {
+    if (!state || !state.lockedUpto) return '';
+    const k = itemKey(itemName);
+    return (state.vouchers || []).some((x) => isLocked(state, x.date) && (x.lines || []).some((l) => itemKey(l.desc) === k)) ? lockText(state, 'This item is used in closed months, so it cannot be renamed.') : '';
+  }
+
   function validateVoucher(state, v) {
     const e = [];
     if (!/^\d{4}-\d{2}-\d{2}$/.test(v.date || '')) e.push('Enter a valid date.');
+    { const lk = lockProblem(state, v); if (lk) e.push(lk); }
     if (!v.no) e.push('Voucher number is required.');
     else if (state.vouchers.some((x) => x.type === v.type && x.no === v.no && x.id !== v.id)) e.push('Voucher number ' + v.no + ' is already used. Change it.');
     if (v.type === 'journal') {
@@ -1247,7 +1282,7 @@
 
   return {
     r2, num, uid, pad, STATES, stateName, GSTIN_RE, PAN_RE, GROUPS, GROUP_ORDER, isNominal, TYPE_LABEL, PREFIX,
-    fyStartYear, fyRange, fyLabel, addDays, daysBetween, fyMonths, MONTHS,
+    fyStartYear, fyRange, fyLabel, addDays, daysBetween, fyMonths, MONTHS, isLocked, lockProblem, lockDeleteProblem, lockPoProblem, lockItemProblem, fmtLockDate,
     itemKey, findItem, nextItemCode, ensureItemCode, nameKey, ledgerClash, findItemLoose, dupVoucher, itemStock, itemMoves, syncItems, syncAll, defaultAccounts, defaultState, calcLines, calcExpense, isInterstate, buildInvoice, buildExpense,
     postingsOf, buildIndex, nameOf, openingOf, sumRange, balanceAt, ledger,
     allocMap, partyBills, ageing, autoAllocate, partyKind,

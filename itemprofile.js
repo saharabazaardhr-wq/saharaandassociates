@@ -126,6 +126,7 @@
       if (d.schBuyUnit === 'ctn' && num(d.schBuy) > 0 && !(num(d.pcsPerCarton) > 0)) return bad('A scheme counted in cartons needs “Pieces in one carton”.');
       if (num(d.pcsPerBox) > 0 && num(d.pcsPerCarton) > 0 && num(d.pcsPerCarton) < num(d.pcsPerBox)) return bad('A carton cannot hold fewer pieces than one box.');
       if (num(d.schDisc) > 100) return bad('Scheme discount cannot be more than 100%.');
+      if (id && E.itemKey(it.name) !== E.itemKey(d.name)) { const lp = E.lockItemProblem(S, it.name); if (lp) return bad(lp); }
       if (id) {
         if (E.itemKey(it.name) !== E.itemKey(d.name)) S.vouchers.forEach((v) => { if (STOCK_TYPES.includes(v.type) && (v.lines || []).some((l) => E.itemKey(l.desc) === key)) { v.lines.forEach((l) => { if (E.itemKey(l.desc) === key) l.desc = d.name; }); A.store.enqueue({ kind: 'voucher', id: v.id }); } });
         S.items[S.items.findIndex((x) => x.id === id)] = rec;

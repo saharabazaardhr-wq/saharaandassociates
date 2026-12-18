@@ -8,12 +8,14 @@
 
   // ---------- data mutations ----------
   A.upsertVoucher = function (v) {
+    { const lk = E.lockProblem(A.S, v); if (lk) { A.toast(lk, 'bad'); return; } }
     const i = A.S.vouchers.findIndex((x) => x.id === v.id);
     if (i >= 0) A.S.vouchers[i] = v; else A.S.vouchers.push(v);
     A.store.enqueue({ kind: 'voucher', id: v.id });
     A.refresh();
   };
   A.deleteVoucher = function (id) {
+    { const lk = E.lockDeleteProblem(A.S, id); if (lk) { A.toast(lk, 'bad'); return; } }
     A.S.vouchers.forEach((x) => { if (x.alloc && x.alloc.some((a) => a.ref === id)) { x.alloc = x.alloc.filter((a) => a.ref !== id); A.store.enqueue({ kind: 'voucher', id: x.id }); } });
     A.S.vouchers = A.S.vouchers.filter((x) => x.id !== id);
     A.store.enqueue({ kind: 'voucher', id });
@@ -370,6 +372,7 @@
       const d = read(form), eb = ov.querySelector('#itErr'); d.name = d.name.trim().replace(/\s+/g, ' ');
       if (!d.name) { eb.hidden = false; eb.textContent = 'Enter the item name.'; return; }
       if (S.items.some((x) => x.id !== id && E.itemKey(x.name) === E.itemKey(d.name))) { eb.hidden = false; eb.textContent = 'An item with this name already exists.'; return; }
+      if (id && E.itemKey(it.name) !== E.itemKey(d.name)) { const lp = E.lockItemProblem(S, it.name); if (lp) { eb.hidden = false; eb.textContent = lp; return; } }
       const rec = Object.assign({}, it, { name: d.name, hsn: d.hsn.trim(), unit: d.unit, gst: num(d.gst), openQty: num(d.openQty), saleRate: r2(num(d.saleRate)), purchaseRate: r2(num(d.purchaseRate)) });
       if (id) {
         if (E.itemKey(it.name) !== E.itemKey(d.name)) S.vouchers.forEach((v) => { if ((v.type === 'sale' || v.type === 'purchase') && (v.lines || []).some((l) => E.itemKey(l.desc) === E.itemKey(it.name))) { v.lines.forEach((l) => { if (E.itemKey(l.desc) === E.itemKey(it.name)) l.desc = d.name; }); A.store.enqueue({ kind: 'voucher', id: v.id }); } });
@@ -591,6 +594,7 @@
   };
   A.editVoucher = function (id) {
     const v = A.S.vouchers.find((x) => x.id === id); if (!v) return;
+    if (E.isLocked(A.S, v.date)) { A.toast(E.lockProblem(A.S, v), 'bad'); return; }
     if (v.type === 'journal') A.forms.journal(id);
     else if (v.type === 'sale' || v.type === 'purchase' || v.type === 'cnote' || v.type === 'dnote') A.forms.invoice(v.type, id);
     else if (v.type === 'receipt' || v.type === 'payment') A.forms.settle(v.type, id);
@@ -901,11 +905,33 @@
   };
   A.H.poDel = async (el) => {
     const o = (A.S.pos || []).find((x) => x.id === el.dataset.id); if (!o) return;
+    { const lk = E.lockPoProblem(A.S, o.id); if (lk) { A.toast(lk, 'bad'); return; } }
     if (await A.confirm('Delete purchase order <b>' + esc(o.no) + '</b> (₹ ' + fmt(o.total) + ')? Purchase bills made from it will stay; only the link is removed.', 'Delete', true)) { A.deletePO(o.id); A.toast('Deleted ' + o.no); }
   };
   A.H.vEdit2 = (el) => { A.closeModal(); A.editVoucher(el.dataset.id); };
+  // ---------- close / reopen the books (admin only) ----------
+  const lockLogAdd = (from, to) => { A.S.lockLog = (A.S.lockLog || []).concat([{ at: new Date().toISOString(), by: (A.cloud && A.cloud.email && A.cloud.email()) || 'this device', from: from || '', to: to || '' }]).slice(-50); };
+  A.H.lockSet = async () => {
+    if (A.role && A.role !== 'admin') { A.toast('Only an admin can close the books.', 'bad'); return; }
+    const inp = document.getElementById('lockDate'), d = inp ? inp.value : '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) { A.toast('Pick the closing date.', 'bad'); return; }
+    if (d < A.S.booksFrom) { A.toast('The closing date is before the date the books begin.', 'bad'); return; }
+    if (d === A.S.lockedUpto) { A.toast('The books are already closed up to that date.'); return; }
+    const prev = A.S.lockedUpto || '';
+    const msg = prev && d < prev ? 'Reopen part of the period? The books will be closed only up to <b>' + fdate(d) + '</b> (now <b>' + fdate(prev) + '</b>). Entries after that date can be changed again.'
+      : 'Close the books up to <b>' + fdate(d) + '</b>? No voucher dated on or before that day can be added, changed or deleted, even by an admin, until the books are reopened.';
+    if (!(await A.confirm(msg, prev && d < prev ? 'Reopen part' : 'Close books', true))) return;
+    A.S.lockedUpto = d; lockLogAdd(prev, d); A.saveMeta(); A.refresh(); A.toast('Books closed up to ' + fdate(d));
+  };
+  A.H.lockOpen = async () => {
+    if (A.role && A.role !== 'admin') { A.toast('Only an admin can reopen the books.', 'bad'); return; }
+    const prev = A.S.lockedUpto; if (!prev) return;
+    if (!(await A.confirm('Reopen the books? Entries dated up to <b>' + fdate(prev) + '</b> can be added, changed and deleted again. The reopening is recorded.', 'Reopen books', true))) return;
+    A.S.lockedUpto = ''; lockLogAdd(prev, ''); A.saveMeta(); A.refresh(); A.toast('Books reopened');
+  };
   A.H.vDel = async (el) => {
     const v = A.S.vouchers.find((x) => x.id === el.dataset.id); if (!v) return;
+    { const lk = E.lockDeleteProblem(A.S, v.id); if (lk) { A.toast(lk, 'bad'); return; } }
     if (await A.confirm('Delete <b>' + esc(E.TYPE_LABEL[v.type] + ' ' + v.no) + '</b> for ₹ ' + fmt(E.voucherAmount(v)) + '? Receipts or payments matched to it become advances.', 'Delete', true)) { A.deleteVoucher(v.id); A.toast('Deleted ' + v.no); }
   };
   A.H.vSettle = (el) => {
@@ -991,6 +1017,7 @@
       if (num(g('accDep').value) >= cost) err.push('Depreciation already provided must be less than the cost.');
       if (g('disposedDate').value && g('disposedDate').value < pd) err.push('Sold date is before the purchase date.');
       if (g('acct').value === '__new') { const c = E.ledgerClash(S, name); if (c) err.push('A ' + c.kind + ' named “' + c.name + '” already exists. Pick it in the ledger list instead of making a new one.'); }
+      if (!old && g('payFrom') && g('payFrom').value) { const lk = E.lockProblem(S, { id: '', date: pd }); if (lk) err.push(lk); }
       const eb = ov.querySelector('#asErr'); if (err.length) { eb.hidden = false; eb.innerHTML = err.map(esc).join('<br>'); return; }
       let acct = g('acct').value;
       if (acct === '__new') { acct = 'x' + E.uid(); S.accounts.push({ id: acct, name, group: 'Fixed Assets', opening: 0, openingType: 'Dr' }); }
