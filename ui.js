@@ -30,7 +30,7 @@
     return o;
   };
   const stateOpts = () => E.STATES.map((s) => [s[0], s[1] + ' (' + s[0] + ')']);
-  A.VERSION = '2.4.0'; A.RELEASED = '2026-12-18';
+  A.VERSION = '2.6.0'; A.RELEASED = '2026-12-18';
   A.u = { esc, fmt, dc, short, fdate, today, opts, field, fields, read, stateOpts };
 
   // ---------- chrome: modal, toast, confirm, files ----------
