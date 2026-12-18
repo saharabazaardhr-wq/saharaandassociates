@@ -50,12 +50,12 @@
   // ---------- Help (F1) ----------
   const HELP = [
     ['New voucher', [['F4', 'Contra'], ['F5', 'Payment'], ['F6', 'Receipt'], ['F7', 'Journal'], ['F8', 'Sale invoice'], ['F9', 'Purchase bill'], ['Ctrl+F8', 'Credit note'], ['Ctrl+F9', 'Debit note'], ['Alt+O', 'Purchase order'], ['Alt+Q', 'Quotation'], ['Alt+C', 'New entry on this page (voucher, party, item, ledger)']]],
-    ['Inside a form', [['Enter', 'Go to the next field'], ['Ctrl+Enter ya Ctrl+S', 'Save'], ['Esc', 'Close']]],
-    ['Anywhere', [['Alt+G ya Ctrl+K', 'Go to any page'], ['F2', 'Change financial year'], ['/', 'Go to the search box'], ['F1 ya ?', 'This list']]],
+    ['Inside a form', [['Enter', 'Go to the next field'], ['Ctrl+Enter or Ctrl+S', 'Save'], ['Esc', 'Close']]],
+    ['Anywhere', [['Alt+G or Ctrl+K', 'Go to any page'], ['F2', 'Change financial year'], ['/', 'Go to the search box'], ['F1 or ?', 'This list']]],
   ];
   function openHelp() {
     if (topOv()) return;
-    A.openModal({ title: 'Keyboard shortcuts', size: 'md', body: HELP.map((g) => '<h3 class="kbh">' + g[0] + '</h3><table class="kbt"><tbody>' + g[1].map((r) => '<tr><td>' + r[0].split(' ya ').map((k) => '<kbd>' + esc(k) + '</kbd>').join(' ya ') + '</td><td>' + esc(r[1]) + '</td></tr>').join('') + '</tbody></table>').join('') + '<p class="muted">F5 no longer refreshes the page (it opens Payment). Use Ctrl+R to refresh.</p>', foot: '<button type="button" class="btn pri" data-act="mClose">Close</button>' });
+    A.openModal({ title: 'Keyboard shortcuts', size: 'md', body: HELP.map((g) => '<h3 class="kbh">' + g[0] + '</h3><table class="kbt"><tbody>' + g[1].map((r) => '<tr><td>' + r[0].split(' or ').map((k) => '<kbd>' + esc(k) + '</kbd>').join(' or ') + '</td><td>' + esc(r[1]) + '</td></tr>').join('') + '</tbody></table>').join('') + '<p class="muted">F5 no longer refreshes the page (it opens Payment). Use Ctrl+R to refresh.</p>', foot: '<button type="button" class="btn pri" data-act="mClose">Close</button>' });
   }
   A.H.kbHelp = openHelp;
 

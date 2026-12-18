@@ -117,27 +117,32 @@
   /** taxMode 'excl' (default): rates are before GST. 'incl': rates already include GST. */
   function calcLines(lines, interstate, taxMode) {
     const incl = taxMode === 'incl';
-    let taxable = 0, cgst = 0, sgst = 0, igst = 0, gross = 0, disc = 0;
+    let taxable = 0, cgst = 0, sgst = 0, igst = 0, gross = 0, disc = 0, tdSum = 0, scSum = 0;
     const out = (lines || []).map((l) => {
       const base = r2(num(l.qty) * num(l.rate));
-      const dv = r2(base * num(l.disc) / 100);
+      // wholesale: trade discount %, then scheme discount % on what is left, then a flat scheme amount (all before GST in "excl" mode)
+      const dv1 = r2(base * num(l.disc) / 100), a1 = r2(base - dv1);
+      const dv2 = r2(a1 * Math.min(100, num(l.disc2)) / 100), a2 = r2(a1 - dv2);
+      const dv3 = r2(Math.min(Math.max(0, num(l.schAmt)), a2));
+      const dv = r2(dv1 + dv2 + dv3);
       const tv = r2(base - dv);
       const g = num(l.gst);
-      let c = 0, s = 0, i = 0, tvx = tv, gl = base, dl = dv;
+      let c = 0, s = 0, i = 0, tvx = tv, gl = base, dl = dv, k = 1;
       if (incl) {
-        tvx = r2(tv / (1 + g / 100));
+        tvx = r2(tv / (1 + g / 100)); k = 1 / (1 + g / 100);
         const tx = r2(tv - tvx);
         gl = r2(base / (1 + g / 100)); dl = r2(gl - tvx);
         if (interstate) i = tx; else { c = r2(tx / 2); s = r2(tx - c); }
       } else if (interstate) i = r2(tv * g / 100); else { c = r2(tv * g / 200); s = r2(tv * g / 200); }
-      gross += gl; disc += dl; taxable += tvx; cgst += c; sgst += s; igst += i;
-      return Object.assign({}, l, { amount: tvx, discAmt: dl, cgst: c, sgst: s, igst: i, lineTotal: r2(tvx + c + s + i) });
+      const td = r2(dv1 * k), sc = r2(dl - td);
+      gross += gl; disc += dl; taxable += tvx; cgst += c; sgst += s; igst += i; tdSum += td; scSum += sc;
+      return Object.assign({}, l, { amount: tvx, discAmt: dl, tdAmt: td, schemeAmt: sc, cgst: c, sgst: s, igst: i, lineTotal: r2(tvx + c + s + i) });
     });
     taxable = r2(taxable); cgst = r2(cgst); sgst = r2(sgst); igst = r2(igst);
     const tax = r2(cgst + sgst + igst);
     const subtotal = r2(taxable + tax);
     const total = Math.round(subtotal);
-    return { lines: out, gross: r2(gross), disc: r2(disc), taxable, cgst, sgst, igst, tax, subtotal, roundOff: r2(total - subtotal), total };
+    return { lines: out, gross: r2(gross), disc: r2(disc), td: r2(tdSum), scheme: r2(scSum), taxable, cgst, sgst, igst, tax, subtotal, roundOff: r2(total - subtotal), total };
   }
 
   function calcExpense(amount, rate, interstate) {
@@ -159,10 +164,80 @@
     const party = state.parties.find((p) => p.id === base.partyId);
     const inter = base.interstate != null ? !!base.interstate : isInterstate(state, party);
     const c = calcLines(base.lines, inter, base.taxMode);
-    return Object.assign({}, base, {
+    const out = Object.assign({}, base, {
       taxMode: base.taxMode === 'incl' ? 'incl' : 'excl', interstate: inter, lines: c.lines, gross: c.gross, disc: c.disc, taxable: c.taxable,
       cgst: c.cgst, sgst: c.sgst, igst: c.igst, tax: c.tax, roundOff: c.roundOff, total: c.total,
     });
+    if (base.trade === 'Wholesale') Object.assign(out, wsTotals(c));
+    return out;
+  }
+
+  // ---------- wholesale / distributor ----------
+  /** Pieces in one line: paid pieces plus free (scheme) pieces. Stock moves by this. */
+  const lineQty = (l) => r2(num(l.qty) + num(l.free));
+  /** Totals for a wholesale bill: cartons, loose pieces, free pieces, trade discount, scheme discount and the value of free goods. */
+  function wsTotals(c) {
+    let ctn = 0, loose = 0, pcs = 0, free = 0, freeVal = 0;
+    c.lines.forEach((l) => {
+      const q = num(l.qty), per = num(l.per);
+      let ct = num(l.ctn), lo = num(l.pcs);
+      if (!ct && !lo && q) { if (per > 0) { ct = Math.floor(q / per); lo = r2(q - ct * per); } else lo = q; }
+      ctn += ct; loose += lo; pcs += q; free += num(l.free);
+      freeVal += r2(num(l.free) * num(l.rate));
+    });
+    return { wsCtn: r2(ctn), wsLoose: r2(loose), wsPcs: r2(pcs), wsFree: r2(free), wsFreeVal: r2(freeVal), wsTd: c.td, wsScheme: c.scheme, wsBenefit: r2(c.td + c.scheme + freeVal) };
+  }
+  /** Per-piece cost and margins for one wholesale line (GST excluded). Returns nulls where something is not known. */
+  function wsMetrics(state, l, isSale) {
+    const it = findItem(state, l.desc), q = num(l.qty) + num(l.free), g = num(l.gst);
+    if (!q || l.amount == null) return { eff: null, mrpEx: null, mine: null, retailer: null };
+    const eff = num(l.amount) / q;
+    const mrpEx = num(l.mrp) > 0 ? num(l.mrp) / (1 + g / 100) : null;
+    const cost = it && num(it.purchaseRate) > 0 ? num(it.purchaseRate) : null;
+    const mrpM = mrpEx ? (mrpEx - eff) / mrpEx * 100 : null;
+    return { eff: r2(eff), mrpEx: mrpEx ? r2(mrpEx) : null, mine: isSale ? (cost && eff > 0 ? (eff - cost) / eff * 100 : null) : mrpM, retailer: isSale ? mrpM : null };
+  }
+  /** Cartons and loose pieces of one line (works for old lines that only have a total quantity). */
+  function packParts(l) {
+    const q = num(l.qty), per = num(l.per); let ct = num(l.ctn), lo = num(l.pcs);
+    if (!ct && !lo && q) { if (per > 0) { ct = Math.floor(q / per); lo = r2(q - ct * per); } else lo = q; }
+    return { ct, lo };
+  }
+  /** Wholesale & distributor figures for one financial year: by trade type, by party and by item, sales and purchase side by side. */
+  function wsReport(state, sy) {
+    const { from, to } = fyRange(sy), mk = () => ({ bills: 0, ctn: 0, loose: 0, pcs: 0, free: 0, td: 0, scheme: 0, freeVal: 0, taxable: 0, total: 0, cost: 0 });
+    const add = (e, v, l) => {
+      const pp = packParts(l), fq = num(l.free);
+      e.ctn += pp.ct; e.loose += pp.lo; e.pcs += num(l.qty); e.free += fq; e.td += num(l.tdAmt); e.scheme += num(l.schemeAmt);
+      e.freeVal += fq * num(l.rate); e.taxable += num(l.amount);
+      const it = findItem(state, l.desc); if (it && num(it.purchaseRate) > 0) e.cost += num(it.purchaseRate) * lineQty(l);
+    };
+    const fin = (e) => { Object.keys(e).forEach((k) => { if (typeof e[k] === 'number') e[k] = r2(e[k]); }); e.benefit = r2(e.td + e.scheme + e.freeVal); e.margin = e.taxable > 0 && e.cost > 0 ? r2((e.taxable - e.cost) / e.taxable * 100) : null; return e; };
+    const types = new Map(), parties = new Map(), items = new Map(), tot = { sale: mk(), purchase: mk() };
+    const pById = new Map((state.parties || []).map((p) => [p.id, p]));
+    (state.vouchers || []).forEach((v) => {
+      if ((v.type !== 'sale' && v.type !== 'purchase') || v.date < from || v.date > to) return;
+      const p = pById.get(v.partyId), tt = v.trade || (p && p.tradeType) || 'Normal', side = v.type;
+      const te = types.get(side + '|' + tt) || Object.assign(mk(), { side, tt }); te.bills++; te.taxable += num(v.taxable); te.total += num(v.total); types.set(side + '|' + tt, te);
+      if (v.trade !== 'Wholesale') return;
+      const pe = parties.get(v.partyId) || { id: v.partyId, name: p ? p.name : '(deleted party)', sale: mk(), purchase: mk() }; parties.set(v.partyId, pe);
+      pe[side].bills++; pe[side].total += num(v.total); tot[side].bills++; tot[side].total += num(v.total);
+      (v.lines || []).forEach((l) => {
+        const k = itemKey(l.desc); if (!k) return;
+        const ie = items.get(k) || { name: l.desc, per: 0, sale: mk(), purchase: mk() }; items.set(k, ie);
+        if (num(l.per) > 0) ie.per = num(l.per);
+        add(pe[side], v, l); add(tot[side], v, l); add(ie[side], v, l); ie[side].bills++;
+      });
+    });
+    const list = (m, f) => [...m.values()].map((e) => { fin(e.sale); fin(e.purchase); return e; }).sort(f);
+    const rows = [...types.values()].map(fin).sort((a, b) => (a.side === b.side ? a.tt.localeCompare(b.tt) : a.side < b.side ? 1 : -1));
+    return { types: rows, parties: list(parties, (a, b) => (b.sale.taxable + b.purchase.taxable) - (a.sale.taxable + a.purchase.taxable)), items: list(items, (a, b) => a.name.localeCompare(b.name)), sale: fin(tot.sale), purchase: fin(tot.purchase) };
+  }
+  /** "2 Ctn + 6 Pcs" for a line. */
+  function packText(l) {
+    const q = num(l.qty), per = num(l.per); let ct = num(l.ctn), lo = num(l.pcs);
+    if (!ct && !lo && q) { if (per > 0) { ct = Math.floor(q / per); lo = r2(q - ct * per); } else lo = q; }
+    return [ct ? ct + ' Ctn' : '', lo || !ct ? (lo || 0) + ' Pcs' : ''].filter(Boolean).join(' + ');
   }
 
   function buildExpense(base) {
@@ -531,7 +606,7 @@
       (v.lines || []).forEach((l) => {
         const k = (l.hsn || '—') + '|' + num(l.gst) + '|' + (l.unit || '');
         const e = m.get(k) || { hsn: l.hsn || '—', gst: num(l.gst), unit: l.unit || '', qty: 0, taxable: 0, tax: 0 };
-        e.qty += qsg * num(l.qty); e.taxable += sg * l.amount; e.tax += sg * (l.cgst + l.sgst + l.igst); m.set(k, e);
+        e.qty += qsg * lineQty(l); e.taxable += sg * l.amount; e.tax += sg * (l.cgst + l.sgst + l.igst); m.set(k, e);
       });
     });
     return [...m.values()].map((e) => ({ hsn: e.hsn, gst: e.gst, unit: e.unit, qty: r2(e.qty), taxable: r2(e.taxable), tax: r2(e.tax) })).sort((a, b) => (a.hsn < b.hsn ? -1 : 1));
@@ -581,7 +656,7 @@
       });
       (v.lines || []).forEach((l) => {
         const key = (l.hsn || '—') + '|' + num(l.gst) + '|' + (l.unit || ''), e = hs.get(key) || { hsn: l.hsn || '', desc: '', unit: l.unit || 'Nos', rt: num(l.gst), qty: 0, txval: 0, iamt: 0, camt: 0, samt: 0 };
-        const q = note && v.stockEffect === false ? 0 : sg * num(l.qty);
+        const q = note && v.stockEffect === false ? 0 : sg * lineQty(l);
         e.qty += q; e.txval += sg * l.amount; e.iamt += sg * l.igst; e.camt += sg * l.cgst; e.samt += sg * l.sgst; hs.set(key, e);
         if (!l.hsn) out.warnings.push((note ? 'Credit note ' : 'Invoice ') + v.no + ': item "' + l.desc + '" has no HSN/SAC.');
       });
@@ -1042,7 +1117,7 @@
     (state.items || []).forEach((i) => m.set(itemKey(i.name), { open: num(i.openQty), inQty: 0, outQty: 0 }));
     (state.vouchers || []).forEach((v) => {
       if (v.id === exclude || !STOCK_TYPES.includes(v.type) || v.stockEffect === false) return;
-      (v.lines || []).forEach((l) => { const e = m.get(itemKey(l.desc)); if (!e) return; if (v.type === 'purchase' || v.type === 'cnote') e.inQty += num(l.qty); else e.outQty += num(l.qty); });
+      (v.lines || []).forEach((l) => { const e = m.get(itemKey(l.desc)); if (!e) return; if (v.type === 'purchase' || v.type === 'cnote') e.inQty += lineQty(l); else e.outQty += lineQty(l); });
     });
     m.forEach((e) => { e.inQty = r2(e.inQty); e.outQty = r2(e.outQty); e.onHand = r2(e.open + e.inQty - e.outQty); });
     return m;
@@ -1053,7 +1128,7 @@
     (state.vouchers || []).filter((v) => STOCK_TYPES.includes(v.type) && v.stockEffect !== false).slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.ts || 0) - (b.ts || 0))).forEach((v) => {
       (v.lines || []).forEach((l) => {
         if (itemKey(l.desc) !== key) return;
-        const q = num(l.qty), isIn = v.type === 'purchase' || v.type === 'cnote'; bal = r2(bal + (isIn ? q : -q));
+        const q = lineQty(l), isIn = v.type === 'purchase' || v.type === 'cnote'; bal = r2(bal + (isIn ? q : -q));
         rows.push({ date: v.date, vid: v.id, type: v.type, no: v.type === 'purchase' ? (v.refNo || v.no) : v.no, partyId: v.partyId, inQty: isIn ? q : 0, outQty: isIn ? 0 : q, bal });
       });
     });
@@ -1074,7 +1149,11 @@
         state.items.push(it); changed = true;
       }
       if (!it.hsn && l.hsn) { it.hsn = l.hsn; changed = true; }
-      if (v.type === 'purchase' && exRate > 0 && it.purchaseRate !== exRate) { it.purchaseRate = exRate; changed = true; }
+      if (v.trade === 'Wholesale' && num(l.per) > 0 && !num(it.pcsPerCarton)) { it.pcsPerCarton = num(l.per); changed = true; }
+      if (v.trade === 'Wholesale' && num(l.mrp) > 0 && !num(it.mrp)) { it.mrp = num(l.mrp); changed = true; }
+      // wholesale purchase: cost per piece is what we really paid after discounts and free pieces
+      const effCost = v.trade === 'Wholesale' && v.type === 'purchase' && l.amount != null && lineQty(l) > 0 ? r2(num(l.amount) / lineQty(l)) : exRate;
+      if (v.type === 'purchase' && effCost > 0 && it.purchaseRate !== effCost) { it.purchaseRate = effCost; changed = true; }
       if (v.type === 'sale' && exRate > 0 && !num(it.saleRate)) { it.saleRate = exRate; changed = true; }
     });
     return changed;
@@ -1173,6 +1252,6 @@
     postingsOf, buildIndex, nameOf, openingOf, sumRange, balanceAt, ledger,
     allocMap, partyBills, ageing, autoAllocate, partyKind,
     stockOpening, stockClosing, pnl, priorProfit, openingDifference, balanceSheet, trialBalance,
-    nextQuoteNo, buildQuote, validateQuote, quoteStatus, ensureAccounts, bankEntries, reconSummary, parseDate, parseStatement, matchStatement, assetSchedule, assetRegister, buildDepreciationJournal, gstr1, gstr1Json, gstr1Rows, gstr3b, gstr3bRows, gstSummary, rateSummary, hsnSummary, nextNo, nextPoNo, buildPO, validatePO, poProgress, settleOf, voucherAmount, validateVoucher, numToWords, toCSV, sampleData,
+    nextQuoteNo, buildQuote, validateQuote, quoteStatus, ensureAccounts, bankEntries, reconSummary, parseDate, parseStatement, matchStatement, assetSchedule, assetRegister, buildDepreciationJournal, gstr1, gstr1Json, gstr1Rows, gstr3b, gstr3bRows, gstSummary, rateSummary, hsnSummary, nextNo, nextPoNo, lineQty, wsTotals, wsMetrics, packText, packParts, wsReport, buildPO, validatePO, poProgress, settleOf, voucherAmount, validateVoucher, numToWords, toCSV, sampleData,
   };
 });

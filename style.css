@@ -527,3 +527,20 @@ body { overscroll-behavior: none; }
 @media (max-width: 560px) { html { zoom: 1.12; height: calc(100% / 1.12); } }
 @media (display-mode: standalone) and (max-width: 860px) { body { user-select: none; -webkit-user-select: none; } input, textarea, [contenteditable] { user-select: text; -webkit-user-select: text; } }
 @media (max-width: 860px) { .top [data-act="kbHelp"] { display: none; } .top { gap: 8px; } }
+
+/* ---- Wholesale & Distributor ---- */
+.fld[hidden] { display: none; }
+table.lines.ws { min-width: 1130px; }
+table.lines.ws td, table.lines.ws th { padding-left: 3px; padding-right: 3px; }
+table.lines.ws input, table.lines.ws select { padding: 6px 5px; }
+table.lines.ws .ln-desc { min-width: 150px; } table.lines.ws .ln-hsn { width: 72px; }
+table.lines.ws .ln-ctn, table.lines.ws .ln-pcs, table.lines.ws .ln-qty, table.lines.ws .ln-free, table.lines.ws .ln-mrp, table.lines.ws .ln-disc, table.lines.ws .ln-disc2, table.lines.ws .ln-sch { width: 62px; }
+table.lines.ws .ln-per { width: 62px; margin-top: 3px; font-size: 11px; padding: 3px 5px; } table.lines.ws .ln-rate { width: 78px; } table.lines.ws input.ln-amt { width: 92px; }
+table.lines.ws input[readonly] { background: var(--panel2, #f4f7f8); border-color: transparent; }
+table.lines .wsinfo { display: block; color: var(--muted); font-size: 10.5px; }
+table.lines.ws td.mg { min-width: 86px; font-size: 12.5px; } table.lines.ws td.mg small { display: block; color: var(--muted); font-size: 10.5px; } table.lines.ws td.mg .red { color: var(--bad); }
+.wsbar { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; margin: 10px 0 6px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2, #f4f7f8); font-size: 12.5px; }
+.wsbar[hidden] { display: none; } .wsbar b { font-variant-numeric: tabular-nums; } .wsbar .grand { margin-left: auto; font-size: 13.5px; } .wsbar .mine { flex-basis: 100%; color: var(--muted); }
+.dlg:has(table.lines.ws) { max-width: min(1400px, 97vw); width: 97vw; }
+table.lines.ws { min-width: 1130px; }
+#wsSec .inl select { min-width: 112px; }

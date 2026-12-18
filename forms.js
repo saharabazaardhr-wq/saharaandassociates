@@ -44,6 +44,9 @@
     { k: 'pan', l: 'PAN', a: ' maxlength="10" autocapitalize="characters"' },
     { k: 'address', l: 'Address', t: 'textarea', rows: 2, c: 'w2' },
     { k: 'city', l: 'City' }, { k: 'stateCode', l: 'State', t: 'select', o: [['', 'Select state']].concat(stateOpts()) }, { k: 'pin', l: 'PIN code', a: ' inputmode="numeric" maxlength="6"' },
+    { k: 'tradeType', l: 'Trade type', t: 'select', o: [['', 'Normal'], ['Wholesale', 'Wholesale / Distributor'], ['Retail', 'Retail'], ['Supply', 'Supply (institutional)']], h: 'Wholesale parties get the distributor bill: cartons, free pieces, schemes and discounts' },
+    { k: 'defTd', l: 'Default trade discount %', t: 'number', c: 'wsf', h: 'Fills each bill line for this party' },
+    { k: 'defSch', l: 'Default scheme discount %', t: 'number', c: 'wsf', h: 'Fills each bill line for this party' },
     { k: 'creditDays', l: 'Credit days', t: 'number', h: 'Due date = invoice date + credit days' },
     { k: 'creditLimit', l: 'Credit limit (₹)', t: 'number' },
     { k: 'opening', l: 'Opening balance (₹)', t: 'number', h: 'As on the day books begin' },
@@ -69,6 +72,7 @@
     };
     g('gstin').addEventListener('input', () => { g('gstin').value = g('gstin').value.toUpperCase(); hint(); const v = g('gstin').value; if (E.GSTIN_RE.test(v)) { g('stateCode').value = v.slice(0, 2); if (!g('pan').value) g('pan').value = v.slice(2, 12); } });
     hint();
+    { const tt = () => { const w = g('tradeType').value === 'Wholesale'; form.querySelectorAll('.wsf').forEach((el) => { el.hidden = !w; }); }; g('tradeType').addEventListener('change', tt); tt(); }
     const submit = () => {
       const d = read(form), err = [];
       d.name = d.name.trim(); d.gstin = d.gstin.trim().toUpperCase(); d.pan = d.pan.trim().toUpperCase();
@@ -80,7 +84,7 @@
       if (!d.stateCode && d.type !== 'Supplier') err.push('Select the state so GST can be split correctly (CGST + SGST or IGST).');
       const eb = ov.querySelector('#pfErr');
       if (err.length) { eb.hidden = false; eb.innerHTML = err.map(esc).join('<br>'); eb.scrollIntoView({ block: 'nearest' }); return; }
-      const rec = Object.assign({}, p || {}, d, { id: id || ('p' + E.uid()), state: E.stateName(d.stateCode), creditDays: num(d.creditDays), creditLimit: num(d.creditLimit), opening: r2(num(d.opening)) });
+      const rec = Object.assign({}, p || {}, d, { id: id || ('p' + E.uid()), state: E.stateName(d.stateCode), creditDays: num(d.creditDays), creditLimit: num(d.creditLimit), opening: r2(num(d.opening)), tradeType: d.tradeType || '', defTd: d.tradeType === 'Wholesale' ? num(d.defTd) : 0, defSch: d.tradeType === 'Wholesale' ? num(d.defSch) : 0 });
       if (id) A.S.parties[A.S.parties.findIndex((x) => x.id === id)] = rec; else A.S.parties.push(rec);
       A.store.enqueue({ kind: 'party', id: rec.id });
       A.closeModal(); A.refresh(); A.toast('Party saved');
@@ -134,6 +138,10 @@
     if (!old && preset && preset.taxMode) f.taxMode = preset.taxMode;
     f.taxMode = f.taxMode === 'incl' ? 'incl' : 'excl';
     f.dueManual = !!old; f.interManual = old ? true : false;
+    // wholesale / distributor bill: cartons, free pieces, schemes. Only for a sale or purchase with a party marked Wholesale.
+    const canWS = type === 'sale' || type === 'purchase';
+    const tradeOf = (pid) => { const q = S.parties.find((x) => x.id === pid); return q ? q.tradeType || '' : ''; };
+    let ws = canWS && (old ? old.trade === 'Wholesale' : tradeOf(f.partyId) === 'Wholesale');
     const parties = () => S.parties.filter((p) => p.type === (isSale ? 'Customer' : 'Supplier') || p.type === 'Both' || p.id === f.partyId).sort((a, b) => a.name.localeCompare(b.name));
     const stockMap = E.itemStock(S, old ? old.id : null);
     const impCands = (() => {
@@ -146,8 +154,20 @@
       list.forEach((c) => { c.value = cnt[c.no.toLowerCase()] > 1 ? c.no + ' · ' + c.sup : c.no; });
       return list;
     })();
-    const itemRate = (it) => { const ex = num(isSale ? it.saleRate : it.purchaseRate); return f.taxMode === 'incl' ? r2(ex * (1 + (A.itemGst ? A.itemGst(it) : num(it.gst)) / 100)) : ex; };
-    const lineRow = (l, i) => '<tr data-i="' + i + '"><td class="sn">' + (i + 1) + '</td><td><input class="ln-desc" autocomplete="off" value="' + esc(l.desc) + '" placeholder="Item or service" aria-label="Description"><small class="stk"></small></td><td><input class="ln-hsn mono" value="' + esc(l.hsn) + '" maxlength="8" inputmode="numeric" aria-label="HSN"></td><td><input class="ln-qty n" type="number" step="any" min="0" value="' + esc(l.qty) + '" aria-label="Quantity"></td><td><select class="ln-unit" aria-label="Unit">' + opts(UNITS, l.unit || 'Nos') + '</select></td><td><input class="ln-rate n" type="number" step="any" min="0" value="' + esc(l.rate) + '" aria-label="Rate"></td><td><input class="ln-disc n" type="number" step="any" min="0" max="100" value="' + esc(l.disc) + '" aria-label="Discount percent"></td><td><select class="ln-gst" aria-label="GST rate">' + opts(GST_RATES.map((r) => [String(r), r + '%']), String(num(l.gst))) + '</select></td><td class="n"><input class="ln-amt n" type="number" step="any" min="0" aria-label="Line amount"></td><td><button type="button" class="x sm" data-act="lnDel" aria-label="Remove line">×</button></td></tr>';
+    const itemRate = (it) => { const ex = num(isSale ? (ws && num(it.wsRate) ? it.wsRate : it.saleRate) : it.purchaseRate); return f.taxMode === 'incl' ? r2(ex * (1 + (A.itemGst ? A.itemGst(it) : num(it.gst)) / 100)) : ex; };
+    const wsRow = (l, i) => {
+      const pp = l.ctn == null && l.pcs == null ? E.packParts(l) : { ct: l.ctn, lo: l.pcs }, n0 = (v) => (num(v) ? esc(v) : '');
+      const inp = (c, v, extra) => '<td><input class="' + c + ' n" type="number" step="any" min="0" value="' + v + '"' + (extra || '') + '></td>';
+      return '<tr data-i="' + i + '" class="wsr"><td class="sn">' + (i + 1) + '</td><td><input class="ln-desc" autocomplete="off" value="' + esc(l.desc) + '" placeholder="Item" aria-label="Description"><small class="stk"></small><small class="wsinfo"></small></td><td><input class="ln-hsn mono" value="' + esc(l.hsn) + '" maxlength="8" inputmode="numeric" aria-label="HSN"></td>'
+        + '<td><input class="ln-ctn n" type="number" step="any" min="0" value="' + n0(pp.ct) + '" aria-label="Cartons"><input class="ln-per n" type="number" step="any" min="0" value="' + n0(l.per) + '" placeholder="pcs/ctn" title="Pieces in one carton" aria-label="Pieces per carton"></td>'
+        + inp('ln-pcs', n0(pp.lo), ' aria-label="Loose pieces"') + '<td><input class="ln-qty n" type="number" readonly tabindex="-1" value="' + esc(l.qty) + '" aria-label="Total pieces"><input type="hidden" class="ln-unit" value="' + esc(l.unit || 'Nos') + '"></td>'
+        + inp('ln-free', n0(l.free), ' aria-label="Free pieces"' + (num(l.free) ? ' data-man="1"' : '')) + inp('ln-mrp', n0(l.mrp), ' aria-label="MRP"') + inp('ln-rate', esc(l.rate), ' aria-label="Rate per piece"')
+        + inp('ln-disc', n0(l.disc), ' max="100" aria-label="Trade discount percent"') + inp('ln-disc2', n0(l.disc2), ' max="100" aria-label="Scheme discount percent"') + inp('ln-sch', n0(l.schAmt), ' aria-label="Scheme amount"')
+        + '<td><select class="ln-gst" aria-label="GST rate">' + opts(GST_RATES.map((r) => [String(r), r + '%']), String(num(l.gst))) + '</select></td><td class="n"><input class="ln-amt n" type="number" readonly tabindex="-1" aria-label="Line amount"></td><td class="n mg"></td><td><button type="button" class="x sm" data-act="lnDel" aria-label="Remove line">×</button></td></tr>';
+    };
+    const headHtml = () => (ws ? '<tr><th>#</th><th>Item</th><th>HSN</th><th class="n">Cartons · pcs/ctn</th><th class="n">Loose pcs</th><th class="n">Total pcs</th><th class="n">Free pcs</th><th class="n">MRP ₹</th><th class="n" id="thRate">Rate ₹/pc</th><th class="n">Trade disc %</th><th class="n">Scheme %</th><th class="n">Scheme ₹</th><th>GST</th><th class="n" id="thAmt">Amount ₹</th><th class="n" title="' + (isSale ? 'Your margin over cost (not printed). Under it: the retailer’s margin on MRP.' : 'Your margin on MRP') + '">Margin %</th><th></th></tr>'
+      : '<tr><th>#</th><th>Description</th><th>HSN / SAC</th><th class="n">Qty</th><th>Unit</th><th class="n" id="thRate">Rate ₹</th><th class="n">Disc %</th><th>GST</th><th class="n" id="thAmt">Amount ₹</th><th></th></tr>');
+    const lineRow = (l, i) => ws ? wsRow(l, i) : '<tr data-i="' + i + '"><td class="sn">' + (i + 1) + '</td><td><input class="ln-desc" autocomplete="off" value="' + esc(l.desc) + '" placeholder="Item or service" aria-label="Description"><small class="stk"></small></td><td><input class="ln-hsn mono" value="' + esc(l.hsn) + '" maxlength="8" inputmode="numeric" aria-label="HSN"></td><td><input class="ln-qty n" type="number" step="any" min="0" value="' + esc(l.qty) + '" aria-label="Quantity"></td><td><select class="ln-unit" aria-label="Unit">' + opts(UNITS, l.unit || 'Nos') + '</select></td><td><input class="ln-rate n" type="number" step="any" min="0" value="' + esc(l.rate) + '" aria-label="Rate"></td><td><input class="ln-disc n" type="number" step="any" min="0" max="100" value="' + esc(l.disc) + '" aria-label="Discount percent"></td><td><select class="ln-gst" aria-label="GST rate">' + opts(GST_RATES.map((r) => [String(r), r + '%']), String(num(l.gst))) + '</select></td><td class="n"><input class="ln-amt n" type="number" step="any" min="0" aria-label="Line amount"></td><td><button type="button" class="x sm" data-act="lnDel" aria-label="Remove line">×</button></td></tr>';
     const body = '<form id="invForm" autocomplete="off">' + (!S.tax.gstin ? '<div class="note" style="margin-bottom:10px"><b>Your firm’s GSTIN is not filled in yet</b>, so it will not print on this document. Enter it under <a href="#taxation" class="lnk" data-act="mClose">Taxation (GST, TDS) → Registration</a>.</div>' : '') + (SC ? A.scan.notice(SC, (SC.addedSupplier ? ' New supplier added: <b>' + esc(S.parties.find((p) => p.id === f.partyId).name) + '</b>.' : '') + (f.partyId ? '' : ' Supplier not found. Choose or add one.')) : '') + '<div class="err" id="ifErr" hidden></div>'
       + '<div class="grid g4">'
       + field(isSale ? 'Customer' : 'Supplier', '<div class="inl"><select name="partyId" id="ifParty"><option value="">Select…</option>' + opts(parties().map((p) => [p.id, p.name]), f.partyId) + '</select><button type="button" class="btn sm" data-act="ifNewParty">＋ New</button></div>', 'w2')
@@ -157,7 +177,7 @@
       + (isPO ? field(isQT ? 'Valid until' : 'Expected delivery', '<input type="date" name="expected" value="' + (f.expected || '') + '">') : isNote ? '<input type="hidden" name="dueDate" value="">' : field('Due date', '<input type="date" name="dueDate" value="' + (f.dueDate || '') + '">'))
       + '</div><div class="pos" id="ifPos"></div>'
       + (type === 'sale' ? '<div class="note imp" id="impBox" hidden><b>Import items from a purchase bill</b><div class="inl"><input id="impNo" list="impList" placeholder="Type or pick purchase bill number" autocomplete="off"><button type="button" class="btn pri sm" data-act="impGo">Import all items</button></div><small id="impMsg" class="muted"></small><datalist id="impList">' + impCands.map((c) => '<option value="' + esc(c.value) + '" label="' + esc(c.label) + '">').join('') + '</datalist></div>' : '')
-      + '<div class="scroll"><table class="lines"><thead><tr><th>#</th><th>Description</th><th>HSN / SAC</th><th class="n">Qty</th><th>Unit</th><th class="n" id="thRate">Rate ₹</th><th class="n">Disc %</th><th>GST</th><th class="n" id="thAmt">Amount ₹</th><th></th></tr></thead><tbody id="lineBody">' + f.lines.map(lineRow).join('') + '</tbody></table></div>'
+      + '<div class="scroll"><table class="lines' + (ws ? ' ws' : '') + '" id="lineTbl"><thead id="lineHead">' + headHtml() + '</thead><tbody id="lineBody">' + f.lines.map(lineRow).join('') + '</tbody></table></div><div class="wsbar" id="ifWs"' + (ws ? '' : ' hidden') + '></div>'
       + (A.itemPick && ((mk) => A.itemPick.set((S.items || []).filter((it) => it.active !== false).map(mk), mk))((it) => { const m = stockMap.get(E.itemKey(it.name)), st = m ? m.onHand : 0; return { name: it.name, code: it.code || '', barcode: it.barcode || '', brand: it.brand || '', group: it.group || '', hsn: it.hsn || '', unit: it.unit || '', kind: it.kind, stock: st, low: type === 'sale' && it.kind !== 'service' && st <= 0, rate: itemRate(it), sub: [it.code && 'Code ' + it.code, it.brand, it.group].filter(Boolean).join(' · ') }; }), '')
       + '<div class="row between"><div class="row"><button type="button" class="btn sm" data-act="lnAdd">＋ Add item</button>' + (type === 'sale' ? '<button type="button" class="btn sm" data-act="impOpen">⇩ Import from purchase bill</button>' : '') + '</div><div class="totbox" id="ifTot"></div></div>'
       + '<div class="grid g3">' + field(isQT ? 'Notes' : isPO ? 'Notes to supplier' : 'Narration / notes', '<textarea name="narration" rows="2">' + esc(f.narration || '') + '</textarea>', 'w2') + (isPO ? (isQT ? '' : field('Bill to (invoice address)', '<textarea name="billTo" rows="3" placeholder="Blank = our company address">' + esc(f.billTo || '') + '</textarea>') + field('Ship to (deliver goods here)', '<textarea name="shipTo" rows="3" placeholder="Blank = same as Bill to">' + esc(f.shipTo || '') + '</textarea>')) + field(isQT ? 'Terms (price validity, payment, delivery)' : 'Payment & delivery terms', '<textarea name="terms" rows="2" placeholder="' + (isQT ? 'e.g. 50% advance, balance on delivery. Prices valid for 15 days.' : 'e.g. Payment within 30 days of delivery') + '">' + esc(f.terms || '') + '</textarea>', 'w2') : (isNote ? '<label class="chk"><input type="checkbox" name="stockEffect"' + (f.stockEffect !== false ? ' checked' : '') + '><span>Goods returned — update stock<small>Untick for a rate or discount adjustment with no goods coming back.</small></span></label>' : '') + (isSale ? '' : '<label class="chk"><input type="checkbox" name="itc"' + (f.itc !== false ? ' checked' : '') + '><span>Claim input tax credit on this bill<small>Untick if credit is blocked; GST then becomes part of the purchase cost.</small></span></label>')) + '</div></form>';
@@ -165,7 +185,23 @@
     const form = ov.querySelector('#invForm'), tb = ov.querySelector('#lineBody');
     const g = (n) => form.elements[n];
     const party = () => S.parties.find((p) => p.id === g('partyId').value);
-    const readLines = () => [...tb.querySelectorAll('tr')].map((tr) => ({ desc: tr.querySelector('.ln-desc').value.trim(), hsn: tr.querySelector('.ln-hsn').value.trim(), qty: tr.querySelector('.ln-qty').value, unit: tr.querySelector('.ln-unit').value, rate: tr.querySelector('.ln-rate').value, disc: tr.querySelector('.ln-disc').value || 0, gst: tr.querySelector('.ln-gst').value }));
+    const readLines = () => [...tb.querySelectorAll('tr')].map((tr) => {
+      const l = { desc: tr.querySelector('.ln-desc').value.trim(), hsn: tr.querySelector('.ln-hsn').value.trim(), qty: tr.querySelector('.ln-qty').value, unit: tr.querySelector('.ln-unit').value, rate: tr.querySelector('.ln-rate').value, disc: tr.querySelector('.ln-disc').value || 0, gst: tr.querySelector('.ln-gst').value };
+      if (tr.querySelector('.ln-ctn')) { const v = (c) => tr.querySelector(c).value; Object.assign(l, { ctn: v('.ln-ctn'), per: v('.ln-per'), pcs: v('.ln-pcs'), free: v('.ln-free'), mrp: v('.ln-mrp'), disc2: v('.ln-disc2') || 0, schAmt: v('.ln-sch') }); }
+      return l;
+    });
+    const blank = () => ({ desc: '', hsn: '', qty: '', unit: 'Nos', rate: '', disc: 0, gst: S.tax.defaultGst });
+    const redraw = (ls) => { ov.querySelector('#lineHead').innerHTML = headHtml(); ov.querySelector('#lineTbl').classList.toggle('ws', ws); ov.querySelector('#ifWs').hidden = !ws; tb.innerHTML = ls.map(lineRow).join(''); };
+    /** wholesale: total pieces from cartons x pcs/ctn + loose, and the scheme (free pieces) the item carries */
+    const wsQty = (tr) => {
+      const per = num(tr.querySelector('.ln-per').value), ct = num(tr.querySelector('.ln-ctn').value), lo = num(tr.querySelector('.ln-pcs').value);
+      const q = (per > 0 ? ct * per : 0) + lo; tr.querySelector('.ln-qty').value = q ? String(r2(q)) : '';
+      const it = E.findItem(S, tr.querySelector('.ln-desc').value), fr = tr.querySelector('.ln-free');
+      if (isSale && it && num(it.schBuy) > 0 && num(it.schFree) > 0 && fr.dataset.man !== '1') {
+        const buy = it.schBuyUnit === 'ctn' ? num(it.schBuy) * (per || num(it.pcsPerCarton)) : num(it.schBuy);
+        fr.value = buy > 0 ? String(Math.floor(q / buy) * num(it.schFree) || '') : '';
+      }
+    };
     const inter = () => (f.interManual ? f.interstate : E.isInterstate(S, party()));
     const recalc = () => {
       const incl = f.taxMode === 'incl';
@@ -178,14 +214,28 @@
         const low = type === 'sale' && q > avail;
         hint.className = 'stk' + (low || avail < 0 ? ' bad' : ''); hint.textContent = (low ? 'Only ' : 'In stock: ') + avail + ' ' + (it.unit || '') + (low ? ' in stock' : '');
       });
-      ov.querySelector('#thRate').textContent = 'Rate ₹ (' + (incl ? 'incl.' : 'excl.') + ' GST)'; ov.querySelector('#thAmt').textContent = 'Amount ₹ (' + (incl ? 'incl.' : 'excl.') + ' GST)';
+      ov.querySelector('#thRate').textContent = (ws ? 'Rate ₹/pc (' : 'Rate ₹ (') + (incl ? 'incl.' : 'excl.') + ' GST)'; ov.querySelector('#thAmt').textContent = 'Amount ₹ (' + (incl ? 'incl.' : 'excl.') + ' GST)';
+      if (ws) {
+        let cost = 0, known = 0; const wt = E.wsTotals(c);
+        tb.querySelectorAll('tr').forEach((tr, i) => {
+          const cl = c.lines[i], mg = tr.querySelector('.mg'), it = E.findItem(S, cl.desc), per = num(tr.querySelector('.ln-per').value) || (it ? num(it.pcsPerCarton) : 0);
+          const m = E.wsMetrics(S, cl, isSale), pc = (x) => (x == null || !isFinite(x) ? '—' : x.toFixed(1) + '%');
+          mg.innerHTML = m.eff == null ? '' : '<b class="' + (m.mine != null && m.mine < 0 ? 'red' : '') + '">' + pc(m.mine) + '</b>' + (isSale ? '<small>Retailer ' + pc(m.retailer) + '</small>' : '') + '<small>' + fmt(m.eff) + '/pc net</small>';
+          if (isSale && it && num(it.purchaseRate) > 0) { cost += num(it.purchaseRate) * E.lineQty(cl); known += num(cl.amount); }
+          const wi = tr.querySelector('.wsinfo'); const bits = [];
+          if (it && num(it.pcsPerBox)) bits.push(num(it.pcsPerBox) + ' pcs/box'); if (per) bits.push(per + ' pcs/ctn'); if (num(cl.rate) && per) bits.push('₹ ' + fmt(r2(num(cl.rate) * per)) + '/ctn');
+          wi.textContent = bits.join(' · ');
+          if (num(tr.querySelector('.ln-ctn').value) && !per) wi.textContent = 'Enter pcs per carton to count cartons';
+        });
+        ov.querySelector('#ifWs').innerHTML = '<span><b>' + wt.wsCtn + '</b> cartons</span><span><b>' + wt.wsLoose + '</b> loose pcs</span><span><b>' + wt.wsPcs + '</b> pcs billed</span><span><b>' + wt.wsFree + '</b> free pcs</span><span>Trade discount <b>₹ ' + fmt(wt.wsTd) + '</b></span><span>Scheme discount <b>₹ ' + fmt(wt.wsScheme) + '</b></span><span>Free goods <b>₹ ' + fmt(wt.wsFreeVal) + '</b></span><span class="grand">Total scheme benefit <b>₹ ' + fmt(wt.wsBenefit) + '</b></span>' + (isSale && known ? '<span class="mine">Your margin (not printed) <b>₹ ' + fmt(r2(known - cost)) + ' · ' + (known ? ((known - cost) / known * 100).toFixed(1) : 0) + '%</b></span>' : '');
+      }
       const p = party(), cs = S.company;
       const supply = isSale ? (p && p.state ? p.state : 'select a customer') : (cs.state || 'your state');
-      ov.querySelector('#ifPos').innerHTML = '<span>Place of supply: <b>' + esc(supply) + '</b></span><label class="chk inline"><input type="checkbox" id="ifInter"' + (inter() ? ' checked' : '') + '><span>Inter-state supply (IGST)</span></label><span class="muted">' + (inter() ? 'IGST applies' : 'CGST + SGST apply') + '</span><label class="chk inline">Rates are <select id="ifMode" aria-label="Tax mode">' + opts([['excl', 'Exclusive of GST'], ['incl', 'Inclusive of GST']], f.taxMode) + '</select></label>';
+      ov.querySelector('#ifPos').innerHTML = (ws ? '<span class="chip good">Wholesale / Distributor bill</span>' : '') + '<span>Place of supply: <b>' + esc(supply) + '</b></span><label class="chk inline"><input type="checkbox" id="ifInter"' + (inter() ? ' checked' : '') + '><span>Inter-state supply (IGST)</span></label><span class="muted">' + (inter() ? 'IGST applies' : 'CGST + SGST apply') + '</span><label class="chk inline">Rates are <select id="ifMode" aria-label="Tax mode">' + opts([['excl', 'Exclusive of GST'], ['incl', 'Inclusive of GST']], f.taxMode) + '</select></label>';
       ov.querySelector('#ifMode').onchange = (e) => { f.taxMode = e.target.value; recalc(); };
       ov.querySelector('#ifInter').onchange = (e) => { f.interManual = true; f.interstate = e.target.checked; recalc(); };
       if (SC) ov.querySelector('#scanCmp').innerHTML = A.scan.compare(SC, c.total);
-      ov.querySelector('#ifTot').innerHTML = '<table><tbody><tr><td>Taxable value</td><td class="n">' + fmt(c.taxable) + '</td></tr>' + (inter() ? '<tr><td>IGST</td><td class="n">' + fmt(c.igst) + '</td></tr>' : '<tr><td>CGST</td><td class="n">' + fmt(c.cgst) + '</td></tr><tr><td>SGST</td><td class="n">' + fmt(c.sgst) + '</td></tr>') + '<tr><td>Round off</td><td class="n">' + fmt(c.roundOff) + '</td></tr><tr class="grand"><td>Total</td><td class="n">₹ ' + fmt(c.total) + '</td></tr></tbody></table><div class="words">' + esc(E.numToWords(c.total)) + '</div>';
+      ov.querySelector('#ifTot').innerHTML = '<table><tbody>' + (ws ? '<tr><td>Gross value</td><td class="n">' + fmt(c.gross) + '</td></tr><tr><td>Trade discount</td><td class="n">− ' + fmt(c.td) + '</td></tr><tr><td>Scheme discount</td><td class="n">− ' + fmt(c.scheme) + '</td></tr>' : '') + '<tr><td>Taxable value</td><td class="n">' + fmt(c.taxable) + '</td></tr>' + (inter() ? '<tr><td>IGST</td><td class="n">' + fmt(c.igst) + '</td></tr>' : '<tr><td>CGST</td><td class="n">' + fmt(c.cgst) + '</td></tr><tr><td>SGST</td><td class="n">' + fmt(c.sgst) + '</td></tr>') + '<tr><td>Round off</td><td class="n">' + fmt(c.roundOff) + '</td></tr><tr class="grand"><td>Total</td><td class="n">₹ ' + fmt(c.total) + '</td></tr></tbody></table><div class="words">' + esc(E.numToWords(c.total)) + '</div>';
       return c;
     };
     const autoDue = () => { if (isPO || f.dueManual) return; const p = party(); g('dueDate').value = E.addDays(g('date').value || date0, p ? num(p.creditDays) : 0); };
@@ -193,10 +243,27 @@
     recalc();
     if (!isPO) g('dueDate').addEventListener('change', () => { f.dueManual = true; });
     g('date').addEventListener('change', autoDue);
-    g('partyId').addEventListener('change', () => { f.interManual = false; autoDue(); recalc(); });
+    g('partyId').addEventListener('change', () => {
+      f.interManual = false; autoDue();
+      if (canWS) {
+        const pp = party(), np = !!pp && pp.tradeType === 'Wholesale';
+        if (np !== ws) { const ls = readLines(); ws = np; redraw(ls); }
+        if (ws && pp) tb.querySelectorAll('tr').forEach((tr) => {
+          const q = (c) => tr.querySelector(c), it = E.findItem(S, q('.ln-desc').value);
+          if (!num(q('.ln-disc').value) && num(pp.defTd)) q('.ln-disc').value = pp.defTd; if (!num(q('.ln-disc2').value) && num(pp.defSch)) q('.ln-disc2').value = pp.defSch;
+          if (it) { // items already on the bill: pick up pack size, MRP and the wholesale rate
+            if (!q('.ln-per').value && num(it.pcsPerCarton)) q('.ln-per').value = it.pcsPerCarton; if (!q('.ln-mrp').value && num(it.mrp)) q('.ln-mrp').value = it.mrp;
+            if (isSale && num(it.wsRate) && Math.abs(num(q('.ln-rate').value) - itemRate(Object.assign({}, it, { wsRate: 0 }))) < 0.005) q('.ln-rate').value = String(itemRate(it));
+            wsQty(tr);
+          }
+        });
+      }
+      recalc();
+    });
     form.addEventListener('input', (e) => {
       const t = e.target;
-      if (t.classList.contains('ln-amt')) {
+      if (t.classList.contains('ln-free')) t.dataset.man = t.value === '' ? '' : '1';
+      if (t.classList.contains('ln-amt') && !ws) {
         const tr = t.closest('tr'), qEl = tr.querySelector('.ln-qty'); let q = num(qEl.value); if (!q) { q = 1; qEl.value = '1'; }
         const den = q * (1 - num(tr.querySelector('.ln-disc').value) / 100);
         if (den > 0) tr.querySelector('.ln-rate').value = String(+(num(t.value) / den).toFixed(6));
@@ -209,9 +276,17 @@
           if (!tr.querySelector('.ln-hsn').value) tr.querySelector('.ln-hsn').value = it.hsn || '';
           const r = itemRate(it); if (!tr.querySelector('.ln-rate').value && r) tr.querySelector('.ln-rate').value = String(r);
           tr.querySelector('.ln-unit').value = it.unit || 'Nos'; tr.querySelector('.ln-gst').value = String(A.itemGst ? A.itemGst(it) : num(it.gst));
-          if (!tr.querySelector('.ln-qty').value) tr.querySelector('.ln-qty').value = '1';
+          if (ws) {
+            const pp = party(), per = tr.querySelector('.ln-per'), q = (c) => tr.querySelector(c);
+            if (!per.value && num(it.pcsPerCarton)) per.value = it.pcsPerCarton;
+            if (!q('.ln-mrp').value && num(it.mrp)) q('.ln-mrp').value = it.mrp;
+            if (!num(q('.ln-disc').value) && pp && num(pp.defTd)) q('.ln-disc').value = pp.defTd;
+            if (!num(q('.ln-disc2').value)) { const sd = isSale && num(it.schDisc) ? it.schDisc : pp && num(pp.defSch) ? pp.defSch : ''; if (sd) q('.ln-disc2').value = sd; }
+            if (!q('.ln-ctn').value && !q('.ln-pcs').value) { if (num(per.value)) q('.ln-ctn').value = '1'; else q('.ln-pcs').value = '1'; }
+          } else if (!tr.querySelector('.ln-qty').value) tr.querySelector('.ln-qty').value = '1';
         }
       }
+      if (ws && t.closest('tr')) wsQty(t.closest('tr'));
       recalc();
     });
     form.addEventListener('change', (e) => { if (e.target.classList.contains('ln-gst') || e.target.classList.contains('ln-unit')) recalc(); });
@@ -231,15 +306,15 @@
           const it = E.findItem(S, l.desc), q0 = num(l.qty), d0 = num(l.disc), g0 = num(l.gst);
           const exBuy = q0 && l.amount != null ? r2(num(l.amount) / (q0 * (1 - d0 / 100))) : (pv.taxMode === 'incl' ? r2(num(l.rate) / (1 + g0 / 100)) : num(l.rate));
           let ex = it && num(it.saleRate) ? num(it.saleRate) : (noRate++, exBuy);
-          return { desc: it ? it.name : l.desc, hsn: l.hsn || (it && it.hsn) || '', qty: l.qty, unit: l.unit || 'Nos', rate: f.taxMode === 'incl' ? r2(ex * (1 + g0 / 100)) : ex, disc: 0, gst: g0 };
+          return { desc: it ? it.name : l.desc, hsn: l.hsn || (it && it.hsn) || '', qty: E.lineQty(l), per: l.per, mrp: l.mrp, unit: l.unit || 'Nos', rate: f.taxMode === 'incl' ? r2(ex * (1 + g0 / 100)) : ex, disc: 0, gst: g0 };
         });
         if (!add.length) { msg.textContent = 'This bill has no items.'; return; }
         tb.innerHTML = taken.concat(add).map(lineRow).join(''); recalc();
         msg.textContent = add.length + ' item(s) imported from ' + (pv.refNo || pv.no) + '.' + (noRate ? ' ' + noRate + ' line(s) show the purchase rate. Change them to your selling rate.' : ''); inp.value = '';
         return;
       }
-      if (b.dataset.act === 'lnAdd') { const ls = readLines(); ls.push({ desc: '', hsn: '', qty: '', unit: 'Nos', rate: '', disc: 0, gst: S.tax.defaultGst }); tb.innerHTML = ls.map(lineRow).join(''); recalc(); tb.querySelector('tr:last-child .ln-desc').focus(); e.stopPropagation(); }
-      else if (b.dataset.act === 'lnDel') { const ls = readLines(); const i = [...tb.children].indexOf(b.closest('tr')); if (ls.length > 1) ls.splice(i, 1); else ls[0] = { desc: '', hsn: '', qty: '', unit: 'Nos', rate: '', disc: 0, gst: S.tax.defaultGst }; tb.innerHTML = ls.map(lineRow).join(''); recalc(); e.stopPropagation(); }
+      if (b.dataset.act === 'lnAdd') { const ls = readLines(); ls.push(blank()); tb.innerHTML = ls.map(lineRow).join(''); recalc(); tb.querySelector('tr:last-child .ln-desc').focus(); e.stopPropagation(); }
+      else if (b.dataset.act === 'lnDel') { const ls = readLines(); const i = [...tb.children].indexOf(b.closest('tr')); if (ls.length > 1) ls.splice(i, 1); else ls[0] = blank(); tb.innerHTML = ls.map(lineRow).join(''); recalc(); e.stopPropagation(); }
       else if (b.dataset.act === 'ifNewParty') { A.forms.party(null, { type: isSale ? 'Customer' : 'Supplier', onSaved: (p) => { const sel = g('partyId'); sel.innerHTML = '<option value="">Select…</option>' + opts(parties().map((x) => [x.id, x.name]), p.id); sel.value = p.id; f.interManual = false; autoDue(); recalc(); } }); e.stopPropagation(); }
     });
     ov.querySelector('#invSave').addEventListener('click', () => {
@@ -254,13 +329,14 @@
         if (!old) (isQT ? A.forms.viewQuote : A.forms.viewPO)(o.id);
         return;
       }
-      const base = Object.assign({}, old || {}, { id: old ? old.id : 'v' + E.uid(), ts: old ? old.ts : Date.now(), type, date: g('date').value, no: g('no').value.trim(), partyId: g('partyId').value, refNo: g('refNo').value.trim(), dueDate: g('dueDate').value, narration: g('narration').value.trim(), itc: isSale ? undefined : g('itc').checked, stockEffect: isNote ? g('stockEffect').checked : undefined, lines, interstate: inter(), taxMode: f.taxMode });
+      const base = Object.assign({}, old || {}, { id: old ? old.id : 'v' + E.uid(), ts: old ? old.ts : Date.now(), type, date: g('date').value, no: g('no').value.trim(), partyId: g('partyId').value, refNo: g('refNo').value.trim(), dueDate: g('dueDate').value, narration: g('narration').value.trim(), itc: isSale ? undefined : g('itc').checked, stockEffect: isNote ? g('stockEffect').checked : undefined, lines, interstate: inter(), taxMode: f.taxMode, trade: ws ? 'Wholesale' : undefined });
       if (!old && f.poId) base.poId = f.poId;
       if (!old && f.quoteId) base.quoteId = f.quoteId;
       const v = E.buildInvoice(S, base);
       const err = E.validateVoucher(S, v);
       { const dm = E.dupVoucher(S, v); if (dm) err.push(dm); }
       lines.forEach((l, i) => { if (!l.desc) err.push('Item ' + (i + 1) + ' needs a description.'); });
+      if (ws) lines.forEach((l, i) => { if (num(l.free) < 0 || num(l.disc2) < 0 || num(l.disc2) > 100 || num(l.disc) > 100 || num(l.schAmt) < 0) err.push('Item ' + (i + 1) + ': free pieces, discounts and scheme cannot be negative, and a percent cannot be above 100.'); });
       const eb = ov.querySelector('#ifErr');
       if (err.length) { eb.hidden = false; eb.innerHTML = err.map(esc).join('<br>'); eb.scrollIntoView({ block: 'nearest' }); return; }
       if (old && old.alloc) v.alloc = old.alloc;
@@ -546,6 +622,7 @@
     '.inv .foot{display:grid;grid-template-columns:1.3fr 1fr;gap:14px;margin:14px 18px 0}.inv .foot h4{margin:0 0 3px;font-size:10px;color:#0f4c5c;text-transform:uppercase;letter-spacing:.08em}.inv .foot p{margin:0 0 8px;font-size:11.5px}',
     '.inv .sign{text-align:right;border:1px solid #c9d3d6;border-radius:3px;padding:8px 10px;min-height:96px;display:flex;flex-direction:column;justify-content:space-between}.inv .sign .ln{border-top:1px solid #555;padding-top:3px;font-size:11.5px}',
     '.inv .decl{margin:12px 18px 8px;font-size:10.5px;color:#555}.inv .cg{margin:auto 0 0;padding:6px;text-align:center;font-size:10px;color:#6a797f;border-top:1px solid #e1e8ea}.inv small{color:#5b6b71}',
+    '.inv.ws .items{min-width:820px;font-size:10.5px}.inv.ws .items th{font-size:9.5px;padding:5px 4px}.inv.ws .items td{padding:4px}.inv .wsum{margin-top:8px}.inv .wsum th{background:#0f4c5c;color:#fff}',
     '@media(max-width:560px){.inv .strip{grid-template-columns:1fr 1fr}.inv .parties,.inv .parties.p3,.inv .sum,.inv .foot{grid-template-columns:1fr}.inv .ihead{flex-direction:column}}',
   ].join('');
   const INV_CSS = 'body{font:13px/1.45 Arial,Helvetica,sans-serif;margin:0;padding:24px;background:#fff}.inv{max-width:820px;margin:0 auto}' + INVC;
@@ -579,12 +656,15 @@
     const po = v.type === 'po', qt = v.type === 'quote', isCN = v.type === 'cnote', isDN = v.type === 'dnote';
     const sale = v.type === 'sale' || isCN || qt, inter = !!v.interstate, incl = v.taxMode === 'incl';
     const hasDisc = v.lines.some((l) => num(l.disc));
+    const ws = v.trade === 'Wholesale' && (v.type === 'sale' || v.type === 'purchase');
+    const wt = ws ? E.wsTotals({ lines: v.lines, td: v.lines.reduce((a, l) => a + num(l.tdAmt), 0), scheme: v.lines.reduce((a, l) => a + num(l.schemeAmt), 0) }) : null;
+    const schTxt = (l) => [num(l.disc2) ? num(l.disc2) + '%' : '', num(l.schAmt) ? '₹ ' + fmt(l.schAmt) : ''].filter(Boolean).join(' + ');
     const pos = sale ? p : c, posTxt = [pos.state, pos.stateCode && '(' + pos.stateCode + ')'].filter(Boolean).join(' ') || '—';
     const half = (g) => num(g) / 2;
-    const rows = v.lines.map((l, i) => '<tr><td>' + (i + 1) + '</td><td>' + esc(l.desc) + '</td><td>' + esc(l.hsn) + '</td><td class="n">' + num(l.qty) + ' ' + esc(l.unit || '') + '</td><td class="n">' + fmt(l.rate) + '</td>'
-      + (hasDisc ? '<td class="n">' + (num(l.disc) ? num(l.disc) + '%' : '') + '</td>' : '') + '<td class="n">' + fmt(l.amount) + '</td>'
+    const rows = v.lines.map((l, i) => '<tr><td>' + (i + 1) + '</td><td>' + esc(l.desc) + '</td><td>' + esc(l.hsn) + '</td><td class="n">' + (ws ? esc(E.packText(l)) + '<small>' + num(l.qty) + ' pcs' + (num(l.per) ? ' · ' + num(l.per) + '/ctn' : '') + '</small>' : num(l.qty) + ' ' + esc(l.unit || '')) + '</td>' + (ws ? '<td class="n">' + (num(l.free) ? num(l.free) : '') + '</td><td class="n">' + (num(l.mrp) ? fmt(l.mrp) : '') + '</td>' : '') + '<td class="n">' + fmt(l.rate) + '</td>'
+      + (ws ? '<td class="n">' + (num(l.disc) ? num(l.disc) + '%' : '') + '</td><td class="n">' + esc(schTxt(l)) + '</td><td class="n">' + (num(l.discAmt) ? fmt(l.discAmt) : '') + '</td>' : '') + (hasDisc && !ws ? '<td class="n">' + (num(l.disc) ? num(l.disc) + '%' : '') + '</td>' : '') + '<td class="n">' + fmt(l.amount) + '</td>'
       + (inter ? '<td class="n">' + fmt(l.igst) + '<small>' + num(l.gst) + '%</small></td>' : '<td class="n">' + fmt(l.cgst) + '<small>' + half(l.gst) + '%</small></td><td class="n">' + fmt(l.sgst) + '<small>' + half(l.gst) + '%</small></td>')
-      + '<td class="n"><b>' + fmt(r2(l.amount + l.cgst + l.sgst + l.igst)) + '</b></td></tr>').join('') + '<tr class="fill">' + '<td></td>'.repeat(5 + (hasDisc ? 1 : 0) + 1 + (inter ? 1 : 2) + 1) + '</tr>';
+      + '<td class="n"><b>' + fmt(r2(l.amount + l.cgst + l.sgst + l.igst)) + '</b></td></tr>').join('') + '<tr class="fill">' + '<td></td>'.repeat(ws ? 12 + (inter ? 1 : 2) - 1 + 1 : 5 + (hasDisc ? 1 : 0) + 1 + (inter ? 1 : 2) + 1) + '</tr>';
     const hs = new Map();
     v.lines.forEach((l) => { const k = (l.hsn || '—') + '|' + num(l.gst), e = hs.get(k) || { hsn: l.hsn || '—', g: num(l.gst), t: 0, c: 0, s: 0, i: 0 }; e.t += l.amount; e.c += l.cgst; e.s += l.sgst; e.i += l.igst; hs.set(k, e); });
     const hrows = [...hs.values()].map((e) => '<tr><td>' + esc(e.hsn) + '</td><td class="n">' + fmt(e.t) + '</td><td class="n">' + e.g + '%</td>' + (inter ? '<td class="n">' + fmt(e.i) + '</td>' : '<td class="n">' + fmt(e.c) + '</td><td class="n">' + fmt(e.s) + '</td>') + '<td class="n">' + fmt(r2(e.c + e.s + e.i)) + '</td></tr>').join('');
@@ -598,14 +678,14 @@
     const supply = 'Supply type: <b>' + (inter ? 'Inter-state (IGST)' : 'Intra-state (CGST + SGST)') + '</b><br>' + (sale ? '' : 'Place of supply: <b>' + esc(posTxt) + '</b><br>') + 'Reverse charge: <b>No</b>' + (sale && !isCN && v.refNo ? '<br>Customer PO / ref: <b>' + esc(v.refNo) + '</b>' : '') + (v.narration ? '<br>' + esc(v.narration) : '');
     const pa = po ? poAddr(v, c, t) : null;
     const parties = po ? '<div class="parties p3"><div class="box"><h4>Supplier</h4><div>' + partyBlock(p, c, t, false) + '</div></div><div class="box"><h4>Bill to</h4><div>' + poHtml(pa.bill) + '</div></div><div class="box"><h4>Ship to (deliver goods here)</h4><div>' + poHtml(pa.ship) + '</div></div></div>' : '<div class="parties"><div class="box"><h4>' + (sale ? 'Bill to' : 'Supplier') + '</h4><div>' + partyBlock(p, c, t, false) + '</div></div><div class="box"><h4>' + (sale ? 'Supply details' : 'Billed to (us)') + '</h4><div>' + (sale ? supply : partyBlock(p, c, t, true) + '<br>' + supply.replace(/<br>Reverse charge[\s\S]*$/, '')) + '</div></div></div>';
-    const items = '<div class="tw"><table class="items"><thead><tr><th>#</th><th>Description</th><th>HSN/SAC</th><th class="n">Qty</th><th class="n">Rate' + (incl ? ' (incl. GST)' : '') + '</th>' + (hasDisc ? '<th class="n">Disc</th>' : '') + '<th class="n">Taxable</th>' + (inter ? '<th class="n">IGST</th>' : '<th class="n">CGST</th><th class="n">SGST</th>') + '<th class="n">Total</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
-    const tot = '<table class="tot"><tbody><tr><td>Taxable value</td><td class="n">' + fmt(v.taxable) + '</td></tr>' + (inter ? '<tr><td>IGST</td><td class="n">' + fmt(v.igst) + '</td></tr>' : '<tr><td>CGST</td><td class="n">' + fmt(v.cgst) + '</td></tr><tr><td>SGST</td><td class="n">' + fmt(v.sgst) + '</td></tr>') + (v.roundOff ? '<tr><td>Round off</td><td class="n">' + fmt(v.roundOff) + '</td></tr>' : '') + '<tr class="g"><td>Grand total</td><td class="n">₹ ' + fmt(v.total) + '</td></tr></tbody></table>';
-    const sum = '<div class="sum"><div><div class="wd"><small>Amount in words</small><b>' + esc(E.numToWords(v.total)) + '</b></div><table class="hsn"><thead><tr><th>HSN/SAC</th><th class="n">Taxable</th><th class="n">Rate</th>' + (inter ? '<th class="n">IGST</th>' : '<th class="n">CGST</th><th class="n">SGST</th>') + '<th class="n">Total tax</th></tr></thead><tbody>' + hrows + '</tbody></table></div><div>' + tot + '</div></div>';
+    const items = '<div class="tw"><table class="items"><thead><tr><th>#</th><th>Description</th><th>HSN/SAC</th><th class="n">' + (ws ? 'Qty (ctn + pcs)' : 'Qty') + '</th>' + (ws ? '<th class="n">Free pcs</th><th class="n">MRP</th>' : '') + '<th class="n">Rate' + (ws ? '/pc' : '') + (incl ? ' (incl. GST)' : '') + '</th>' + (ws ? '<th class="n">Trade disc</th><th class="n">Scheme</th><th class="n">Disc ₹</th>' : hasDisc ? '<th class="n">Disc</th>' : '') + '<th class="n">Taxable</th>' + (inter ? '<th class="n">IGST</th>' : '<th class="n">CGST</th><th class="n">SGST</th>') + '<th class="n">Total</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+    const tot = '<table class="tot"><tbody>' + (ws ? '<tr><td>Gross value</td><td class="n">' + fmt(v.gross) + '</td></tr><tr><td>Trade discount</td><td class="n">− ' + fmt(wt.wsTd) + '</td></tr><tr><td>Scheme discount</td><td class="n">− ' + fmt(wt.wsScheme) + '</td></tr>' : '') + '<tr><td>Taxable value</td><td class="n">' + fmt(v.taxable) + '</td></tr>' + (inter ? '<tr><td>IGST</td><td class="n">' + fmt(v.igst) + '</td></tr>' : '<tr><td>CGST</td><td class="n">' + fmt(v.cgst) + '</td></tr><tr><td>SGST</td><td class="n">' + fmt(v.sgst) + '</td></tr>') + (v.roundOff ? '<tr><td>Round off</td><td class="n">' + fmt(v.roundOff) + '</td></tr>' : '') + '<tr class="g"><td>Grand total</td><td class="n">₹ ' + fmt(v.total) + '</td></tr></tbody></table>';
+    const sum = '<div class="sum"><div><div class="wd"><small>Amount in words</small><b>' + esc(E.numToWords(v.total)) + '</b></div><table class="hsn"><thead><tr><th>HSN/SAC</th><th class="n">Taxable</th><th class="n">Rate</th>' + (inter ? '<th class="n">IGST</th>' : '<th class="n">CGST</th><th class="n">SGST</th>') + '<th class="n">Total tax</th></tr></thead><tbody>' + hrows + '</tbody></table>' + (ws ? '<table class="hsn wsum"><thead><tr><th colspan="2">Quantity and scheme summary</th></tr></thead><tbody><tr><td>Cartons</td><td class="n">' + wt.wsCtn + '</td></tr><tr><td>Loose pieces</td><td class="n">' + wt.wsLoose + '</td></tr><tr><td>Total pieces billed</td><td class="n">' + wt.wsPcs + '</td></tr><tr><td>Free pieces (scheme)</td><td class="n">' + wt.wsFree + '</td></tr><tr><td>Trade discount</td><td class="n">₹ ' + fmt(wt.wsTd) + '</td></tr><tr><td>Scheme discount</td><td class="n">₹ ' + fmt(wt.wsScheme) + '</td></tr><tr><td>Free goods value</td><td class="n">₹ ' + fmt(wt.wsFreeVal) + '</td></tr><tr><td><b>Total scheme benefit</b></td><td class="n"><b>₹ ' + fmt(wt.wsBenefit) + '</b></td></tr></tbody></table>' : '') + '</div><div>' + tot + '</div></div>';
     const bank = (v.type === 'sale' || qt) && (c.bankName || c.bankAcc || c.upi) ? '<h4>Bank details</h4><p>' + [c.bankName, c.branch, c.bankAcc && 'A/c no: ' + c.bankAcc, c.ifsc && 'IFSC: ' + c.ifsc, c.upi && 'UPI: ' + c.upi].filter(Boolean).map(esc).join('<br>') + '</p>' : '';
     const terms = (v.type === 'sale' || qt) && (qt ? (v.terms || c.terms) : c.terms) ? '<h4>Terms &amp; conditions</h4><p>' + esc(qt ? (v.terms || c.terms) : c.terms).replace(/\n/g, '<br>') + '</p>' : '';
     const poTerms = po ? '<h4>Terms &amp; conditions</h4><p>' + esc(v.terms || 'Please quote the PO number on your invoice and delivery challan.').replace(/\n/g, '<br>') + (v.narration ? '</p><h4>Notes</h4><p>' + esc(v.narration).replace(/\n/g, '<br>') : '') + '</p>' : '';
     const foot = po ? '<div class="foot"><div>' + poTerms + '</div><div class="sign"><span>For <b>' + esc(c.legalName || c.name) + '</b></span><span class="ln">' + esc(c.signatory || 'Authorised signatory') + '</span></div></div><div class="decl">Please deliver the goods as per the quantities and rates above. Rates are subject to the GST shown; this order is not a tax invoice.</div>' : sale ? '<div class="foot"><div>' + bank + terms + '</div><div class="sign"><span>For <b>' + esc(c.legalName || c.name) + '</b></span><span class="ln">' + esc(c.signatory || 'Authorised signatory') + '</span></div></div><div class="decl">' + (qt ? 'This quotation is not a tax invoice. Rates and taxes are as shown and are valid until the date above.' : 'We declare that this invoice shows the actual price of the goods / services described and that all particulars are true and correct.') + '</div>' : '';
-    return '<div class="inv">' + head + strip + parties + items + sum + foot + '<div class="cg">This is a computer generated ' + (po ? 'purchase order' : qt ? 'quotation' : isCN ? 'credit note' : isDN ? 'debit note' : 'invoice') + '</div></div>';
+    return '<div class="inv' + (ws ? ' ws' : '') + '">' + head + strip + parties + items + sum + foot + '<div class="cg">This is a computer generated ' + (po ? 'purchase order' : qt ? 'quotation' : isCN ? 'credit note' : isDN ? 'debit note' : 'invoice') + '</div></div>';
   }
   const INVT = ['sale', 'purchase', 'cnote', 'dnote'];
   A.invoiceHTML = invoiceHTML;
@@ -670,6 +750,8 @@
     try { await A.loadScript('lib/jspdf.umd.min.js'); await A.loadScript('lib/jspdf.plugin.autotable.min.js'); } catch (e) { A.toast('The PDF tool could not load. Use Print and choose Save as PDF.', 'bad'); return; }
     const S = A.S, c = S.company, t = S.tax, p = S.parties.find((x) => x.id === v.partyId) || { name: '(deleted party)' }, isCN = v.type === 'cnote', isDN = v.type === 'dnote', qt = v.type === 'quote', sale = v.type === 'sale' || isCN || qt, po = v.type === 'po', inter = !!v.interstate, incl = v.taxMode === 'incl';
     const ACC = [15, 76, 92], SOFT = [227, 237, 239], LINE = [201, 211, 214], hasDisc = v.lines.some((l) => num(l.disc));
+    const ws = v.trade === 'Wholesale' && (v.type === 'sale' || v.type === 'purchase');
+    const wt = ws ? E.wsTotals({ lines: v.lines, td: v.lines.reduce((a, l) => a + num(l.tdAmt), 0), scheme: v.lines.reduce((a, l) => a + num(l.schemeAmt), 0) }) : null;
     const R = (n) => 'Rs. ' + fmt(n), half = (g) => num(g) / 2;
     const pos = sale ? p : c, posTxt = [pos.state, pos.stateCode && '(' + pos.stateCode + ')'].filter(Boolean).join(' ') || '-';
     const W = 210, M = 12;
@@ -710,11 +792,11 @@
       y += bh + f(5);
       // items (tax rate is shown under the amount only while there is room; the HSN summary always carries the rates)
       const twoLine = k >= 0.85;
-      const colHead = ['#', 'Description', 'HSN/SAC', 'Qty', 'Rate' + (incl ? ' (incl.)' : '')].concat(hasDisc ? ['Disc'] : []).concat(['Taxable'], inter ? ['IGST'] : ['CGST', 'SGST'], ['Total']);
+      const colHead = (ws ? ['#', 'Description', 'HSN/SAC', 'Qty (ctn + pcs)', 'Free', 'MRP', 'Rate/pc' + (incl ? ' (incl.)' : ''), 'Trade %', 'Scheme', 'Disc'] : ['#', 'Description', 'HSN/SAC', 'Qty', 'Rate' + (incl ? ' (incl.)' : '')].concat(hasDisc ? ['Disc'] : [])).concat(['Taxable'], inter ? ['IGST'] : ['CGST', 'SGST'], ['Total']);
       const tx = (amt, g) => (twoLine ? fmt(amt) + '\n' + g + '%' : fmt(amt));
-      const body = v.lines.map((l, i) => [i + 1, l.desc, l.hsn || '', num(l.qty) + ' ' + (l.unit || ''), fmt(l.rate)].concat(hasDisc ? [num(l.disc) ? num(l.disc) + '%' : ''] : []).concat([fmt(l.amount)], inter ? [tx(l.igst, num(l.gst))] : [tx(l.cgst, half(l.gst)), tx(l.sgst, half(l.gst))], [fmt(r2(l.amount + l.cgst + l.sgst + l.igst))]));
-      const cs = { 0: { cellWidth: 7 }, 2: { cellWidth: 17 } }; for (let i = 3; i < colHead.length; i++) { cs[i] = { halign: 'right', cellWidth: colHead[i] === 'Disc' ? 11 : colHead[i] === 'Total' ? 22 : colHead[i] === 'Qty' ? 17 : 20 }; }
-      doc.autoTable({ startY: y, margin: { left: M, right: M, top: 14 }, rowPageBreak: 'avoid', theme: 'grid', styles: { fontSize: f(8.3), cellPadding: f(1.5), lineColor: LINE, lineWidth: 0.2, textColor: 20 }, headStyles: { fillColor: ACC, textColor: 255, fontStyle: 'bold', lineColor: ACC }, alternateRowStyles: { fillColor: [248, 250, 251] },
+      const body = v.lines.map((l, i) => (ws ? [i + 1, l.desc, l.hsn || '', E.packText(l) + '\n(' + num(l.qty) + ' pcs' + (num(l.per) ? ', ' + num(l.per) + '/ctn' : '') + ')', num(l.free) || '', num(l.mrp) ? fmt(l.mrp) : '', fmt(l.rate), num(l.disc) ? num(l.disc) + '%' : '', [num(l.disc2) ? num(l.disc2) + '%' : '', num(l.schAmt) ? 'Rs.' + fmt(l.schAmt) : ''].filter(Boolean).join(' + '), num(l.discAmt) ? fmt(l.discAmt) : ''] : [i + 1, l.desc, l.hsn || '', num(l.qty) + ' ' + (l.unit || ''), fmt(l.rate)].concat(hasDisc ? [num(l.disc) ? num(l.disc) + '%' : ''] : [])).concat([fmt(l.amount)], inter ? [tx(l.igst, num(l.gst))] : [tx(l.cgst, half(l.gst)), tx(l.sgst, half(l.gst))], [fmt(r2(l.amount + l.cgst + l.sgst + l.igst))]));
+      const cs = { 0: { cellWidth: ws ? 6 : 7 }, 2: { cellWidth: ws ? 14 : 17 } }; const WSW = { 'Qty (ctn + pcs)': 20, Free: 9, MRP: 12, 'Trade %': 10, Scheme: 14, Disc: 12, Taxable: 16, CGST: 13, SGST: 13, IGST: 15, Total: 17 }; for (let i = 3; i < colHead.length; i++) { cs[i] = { halign: 'right', cellWidth: ws ? (WSW[colHead[i]] || 14) : colHead[i] === 'Disc' ? 11 : colHead[i] === 'Total' ? 22 : colHead[i] === 'Qty' ? 17 : 20 }; }
+      doc.autoTable({ startY: y, margin: { left: M, right: M, top: 14 }, rowPageBreak: 'avoid', theme: 'grid', styles: { fontSize: f(ws ? 7 : 8.3), cellPadding: f(ws ? 1.1 : 1.5), lineColor: LINE, lineWidth: 0.2, textColor: 20 }, headStyles: { fillColor: ACC, textColor: 255, fontStyle: 'bold', lineColor: ACC }, alternateRowStyles: { fillColor: [248, 250, 251] },
         head: [colHead], body, columnStyles: cs, didParseCell: (d) => { if (d.section === 'head' && d.column.index >= 3) d.cell.styles.halign = 'right'; if (d.section === 'body' && d.column.index === colHead.length - 1) d.cell.styles.fontStyle = 'bold'; } });
       y = doc.lastAutoTable.finalY;
       if (extra > 1 && doc.getNumberOfPages() === 1) {
@@ -727,15 +809,22 @@
       // words + HSN summary (left), totals (right)
       const hs = new Map(); v.lines.forEach((l) => { const q = (l.hsn || '-') + '|' + num(l.gst), e = hs.get(q) || { h: l.hsn || '-', g: num(l.gst), t: 0, c: 0, s: 0, i: 0 }; e.t += l.amount; e.c += l.cgst; e.s += l.sgst; e.i += l.igst; hs.set(q, e); });
       doc.setFont('helvetica', 'bold'); doc.setFontSize(f(8.8)); const words = doc.splitTextToSize(E.numToWords(v.total).replace(/₹/g, 'Rs.'), 94); const wh = f(7) + words.length * lh;
-      need(wh + f(14) + hs.size * f(6) + f(12)); const y0 = y;
+      need(wh + f(14) + hs.size * f(6) + f(12) + (ws ? f(48) : 0)); const y0 = y;
       doc.setDrawColor(150, 170, 176); doc.setLineDashPattern([1, 1], 0); doc.setFillColor(251, 253, 253); doc.roundedRect(M, y0, 100, wh, 1, 1, 'FD'); doc.setLineDashPattern([], 0);
       doc.setFont('helvetica', 'normal'); doc.setFontSize(f(6.5)); doc.setTextColor(100); txt('AMOUNT IN WORDS', M + 2.5, y0 + f(3.6)); doc.setFont('helvetica', 'bold'); doc.setFontSize(f(8.8)); doc.setTextColor(0); words.forEach((l, i) => txt(l, M + 2.5, y0 + f(8) + i * lh));
       doc.autoTable({ startY: y0 + wh + f(3), margin: { left: M }, tableWidth: 100, theme: 'grid', styles: { fontSize: f(7.8), cellPadding: f(1.2), lineColor: LINE, lineWidth: 0.2, textColor: 20 }, headStyles: { fillColor: SOFT, textColor: ACC, fontStyle: 'bold' },
         head: [['HSN/SAC', 'Taxable', 'Rate'].concat(inter ? ['IGST'] : ['CGST', 'SGST'], ['Total tax'])], body: [...hs.values()].map((e) => [e.h, fmt(e.t), e.g + '%'].concat(inter ? [fmt(e.i)] : [fmt(e.c), fmt(e.s)], [fmt(r2(e.c + e.s + e.i))])),
         columnStyles: inter ? { 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' } } : { 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' }, 5: { halign: 'right' } },
         didParseCell: (d) => { if (d.section === 'head' && d.column.index >= 1) d.cell.styles.halign = 'right'; } });
-      const yl = doc.lastAutoTable.finalY;
-      const tot = [['Taxable value', fmt(v.taxable)]].concat(inter ? [['IGST', fmt(v.igst)]] : [['CGST', fmt(v.cgst)], ['SGST', fmt(v.sgst)]]).concat(v.roundOff ? [['Round off', fmt(v.roundOff)]] : []).concat([['Grand total', R(v.total)]]);
+      let yl = doc.lastAutoTable.finalY;
+      if (ws) {
+        doc.autoTable({ startY: yl + f(3), margin: { left: M }, tableWidth: 100, theme: 'grid', styles: { fontSize: f(7.8), cellPadding: f(1), lineColor: LINE, lineWidth: 0.2, textColor: 20 }, headStyles: { fillColor: ACC, textColor: 255, fontStyle: 'bold' },
+          head: [['Quantity and scheme summary', '']], columnStyles: { 1: { halign: 'right' } },
+          body: [['Cartons', wt.wsCtn], ['Loose pieces', wt.wsLoose], ['Total pieces billed', wt.wsPcs], ['Free pieces (scheme)', wt.wsFree], ['Trade discount', R(wt.wsTd)], ['Scheme discount', R(wt.wsScheme)], ['Free goods value', R(wt.wsFreeVal)], ['Total scheme benefit', R(wt.wsBenefit)]],
+          didParseCell: (d) => { if (d.section === 'body' && d.row.index === 7) d.cell.styles.fontStyle = 'bold'; } });
+        yl = doc.lastAutoTable.finalY;
+      }
+      const tot = (ws ? [['Gross value', fmt(v.gross)], ['Trade discount', '- ' + fmt(wt.wsTd)], ['Scheme discount', '- ' + fmt(wt.wsScheme)]] : []).concat([['Taxable value', fmt(v.taxable)]]).concat(inter ? [['IGST', fmt(v.igst)]] : [['CGST', fmt(v.cgst)], ['SGST', fmt(v.sgst)]]).concat(v.roundOff ? [['Round off', fmt(v.roundOff)]] : []).concat([['Grand total', R(v.total)]]);
       doc.autoTable({ startY: y0, margin: { left: 118, right: M }, theme: 'plain', styles: { fontSize: f(9), cellPadding: { top: f(1.6), bottom: f(1.6), left: 2, right: 2 }, textColor: 0, lineColor: [225, 232, 234], lineWidth: { bottom: 0.2 } }, body: tot, columnStyles: { 1: { halign: 'right' } },
         didParseCell: (d) => { if (d.row.index === tot.length - 1) { d.cell.styles.fillColor = ACC; d.cell.styles.textColor = 255; d.cell.styles.fontStyle = 'bold'; d.cell.styles.fontSize = f(11); } } });
       y = Math.max(yl, doc.lastAutoTable.finalY) + f(6);

@@ -5,7 +5,13 @@ Write each change under "Unreleased" while you work. `tools/release.sh` turns it
 
 ## Unreleased
 
-(nothing yet)
+- New module: Wholesale & Distributor. Menu Stock > Wholesale & Distributor shows, for the financial year, wholesale sales and purchases, cartons and pieces, free pieces, trade discount, scheme discount, free goods value, total scheme benefit and your margin, by trade type, by party and by item, with Download CSV.
+- Party Profile has a new "Trade type": Normal, Wholesale / Distributor, Retail or Supply. Only a Wholesale party gets the distributor bill; every other party keeps the normal bill. A Wholesale party can carry a default trade discount % and scheme discount % that fill each bill line. The trade type shows as a tag in the party list, the party profile and the party ledger, and the party list has a Wholesale filter.
+- Item profile has a new section "Wholesale packing and scheme": pieces per box, pieces per carton, wholesale rate, scheme discount %, and a free-pieces scheme (for example buy 10 cartons, get 12 pieces free). The item page shows stock in cartons and pieces.
+- Sale invoice and purchase bill for a Wholesale party: enter cartons and loose pieces (total pieces are worked out from pieces per carton), free pieces, MRP, rate per piece, trade discount %, scheme discount % and a flat scheme amount. The scheme free pieces and discounts fill in by themselves from the item and the party, and you can change them. Each line shows your margin (on cost for a sale, on MRP for a purchase) and, on a sale, the retailer's margin on MRP. Your margin is never printed on the customer's bill.
+- The wholesale bill (on screen, print and PDF) shows Qty as cartons + pieces, Free pcs, MRP, Rate per piece, Trade disc, Scheme and Disc amount per line, the Gross value, Trade discount and Scheme discount in the totals, and a "Quantity and scheme summary" (cartons, loose pieces, total pieces, free pieces, trade discount, scheme discount, free goods value, total scheme benefit).
+- Stock moves by billed plus free pieces. A wholesale purchase sets the item's purchase rate to what you really paid per piece after discounts and free pieces. GST is charged on the taxable value after discounts; free pieces carry no value. Please confirm the treatment of free goods and schemes with your CA.
+- Fixed: the keyboard shortcut help showed the word "ya" in place of "or".
 
 ## 2.7.1 (2026-12-18)
 

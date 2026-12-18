@@ -36,7 +36,7 @@
     o = o || {};
     if (A.readOnly) { A.readOnlyNotice(); return; }
     const S = A.S;
-    const base = { name: '', code: '', barcode: '', group: '', brand: '', kind: 'goods', active: true, hsn: '', taxType: 'taxable', gst: S.tax.defaultGst, cess: '', unit: 'Nos', saleRate: '', purchaseRate: '', mrp: '', openQty: '', minQty: '', maxQty: '', reorderQty: '', location: '', notes: '' };
+    const base = { name: '', code: '', barcode: '', group: '', brand: '', kind: 'goods', active: true, hsn: '', taxType: 'taxable', gst: S.tax.defaultGst, cess: '', unit: 'Nos', saleRate: '', purchaseRate: '', mrp: '', openQty: '', minQty: '', maxQty: '', reorderQty: '', location: '', notes: '', pcsPerBox: '', pcsPerCarton: '', wsRate: '', schBuy: '', schBuyUnit: 'pcs', schFree: '', schDisc: '' };
     const it = id ? S.items.find((x) => x.id === id) : Object.assign(base, prefill || {});
     if (!it) return;
     const f = Object.assign({}, base, it, { taxType: it.taxType || 'taxable', kind: it.kind || 'goods' });
@@ -68,7 +68,15 @@
         + field('MRP ₹', '<input name="mrp" type="number" step="any" min="0" value="' + esc(f.mrp || '') + '">')
         + field('Margin', '<div class="mono" id="itMargin" style="padding:9px 0">—</div>', '', 'On selling rate')
         + '</div>'
-        + '<div id="stockSec">' + sec('4. Stock control') + '<div class="grid g4">'
+        + '<div id="wsSec">' + sec('4. Wholesale packing and scheme <small class="muted">(for wholesale / distributor bills)</small>') + '<div class="grid g4">'
+        + field('Pieces in one box', '<input name="pcsPerBox" type="number" step="any" min="0" value="' + esc(f.pcsPerBox || '') + '">', '', 'Inner pack, if any')
+        + field('Pieces in one carton', '<input name="pcsPerCarton" type="number" step="any" min="0" value="' + esc(f.pcsPerCarton || '') + '">', '', 'Used to bill in cartons')
+        + field('Wholesale rate ₹ per piece', '<input name="wsRate" type="number" step="any" min="0" value="' + esc(f.wsRate || '') + '">', '', 'Used for wholesale parties; blank = selling rate')
+        + field('Scheme discount %', '<input name="schDisc" type="number" step="any" min="0" max="100" value="' + esc(f.schDisc || '') + '">', '', 'Fills the Scheme % in wholesale sales')
+        + field('Scheme: buy', '<div class="inl"><input name="schBuy" type="number" step="any" min="0" value="' + esc(f.schBuy || '') + '"><select name="schBuyUnit">' + opts([['pcs', 'pieces'], ['ctn', 'cartons']], f.schBuyUnit || 'pcs') + '</select></div>', '', 'e.g. buy 10 cartons')
+        + field('Scheme: get free (pieces)', '<input name="schFree" type="number" step="any" min="0" value="' + esc(f.schFree || '') + '">', '', 'e.g. 12 pieces free for every 10 cartons')
+        + '</div></div>'
+        + '<div id="stockSec">' + sec('5. Stock control') + '<div class="grid g4">'
         + field('Unit', '<select name="unit">' + opts(UNITS, f.unit || 'Nos') + '</select>')
         + field('Opening stock (qty)', '<input name="openQty" type="number" step="any" value="' + esc(f.openQty) + '">', '', 'Quantity in hand when books begin')
         + field('Minimum stock', '<input name="minQty" type="number" step="any" min="0" value="' + esc(f.minQty || '') + '">', '', 'At or below this shows Low stock')
@@ -86,7 +94,7 @@
     const form = ov.querySelector('#itemForm'), el = (n) => form.elements[n];
     const sync = () => {
       const svc = el('kind').value === 'service', taxable = el('taxType').value === 'taxable';
-      ov.querySelector('#stockSec').hidden = svc; ov.querySelector('#lbHsn').textContent = svc ? 'SAC code' : 'HSN code';
+      ov.querySelector('#stockSec').hidden = svc; ov.querySelector('#wsSec').hidden = svc; ov.querySelector('#lbHsn').textContent = svc ? 'SAC code' : 'HSN code';
       el('gst').disabled = !taxable; el('cess').disabled = !taxable;
       const sr = num(el('saleRate').value), pr = num(el('purchaseRate').value);
       ov.querySelector('#itMargin').textContent = sr > 0 && pr > 0 ? (((sr - pr) / sr) * 100).toFixed(1) + '%  (₹ ' + fmt(sr - pr) + ' per ' + (el('unit').value || 'unit') + ')' : '—';
@@ -105,14 +113,19 @@
       const svc = d.kind === 'service', taxable = d.taxType === 'taxable';
       const minQ = num(d.minQty), maxQ = num(d.maxQty);
       if (!svc && maxQ > 0 && minQ > maxQ) return bad('Minimum stock cannot be more than maximum stock.');
-      if (['saleRate', 'purchaseRate', 'mrp', 'cess', 'minQty', 'maxQty', 'reorderQty'].some((k) => num(d[k]) < 0)) return bad('Rates and limits cannot be negative.');
+      if (['saleRate', 'purchaseRate', 'mrp', 'cess', 'minQty', 'maxQty', 'reorderQty', 'pcsPerBox', 'pcsPerCarton', 'wsRate', 'schBuy', 'schFree', 'schDisc'].some((k) => num(d[k]) < 0)) return bad('Rates and limits cannot be negative.');
       const rec = Object.assign({}, it, {
         name: d.name, code: d.code.trim(), barcode: d.barcode.trim(), group: d.group.trim().replace(/\s+/g, ' '), brand: d.brand.trim(), kind: svc ? 'service' : 'goods', active: d.active !== '0',
         hsn, taxType: d.taxType, gst: taxable ? num(d.gst) : 0, cess: taxable ? r2(num(d.cess)) : 0,
         saleRate: r2(num(d.saleRate)), purchaseRate: r2(num(d.purchaseRate)), mrp: r2(num(d.mrp)),
         unit: svc ? (d.unit || 'Nos') : d.unit, openQty: svc ? 0 : num(d.openQty), minQty: svc ? 0 : minQ, maxQty: svc ? 0 : maxQ, reorderQty: svc ? 0 : num(d.reorderQty),
         location: d.location.trim(), notes: d.notes.trim(),
+        pcsPerBox: svc ? 0 : num(d.pcsPerBox), pcsPerCarton: svc ? 0 : num(d.pcsPerCarton), wsRate: svc ? 0 : r2(num(d.wsRate)), schBuy: svc ? 0 : num(d.schBuy), schBuyUnit: d.schBuyUnit === 'ctn' ? 'ctn' : 'pcs', schFree: svc ? 0 : num(d.schFree), schDisc: svc ? 0 : num(d.schDisc),
       });
+      if (num(d.schBuy) > 0 && !(num(d.schFree) > 0) && !(num(d.schDisc) > 0)) return bad('A scheme needs free pieces. Fill “get free” or clear “buy”.');
+      if (d.schBuyUnit === 'ctn' && num(d.schBuy) > 0 && !(num(d.pcsPerCarton) > 0)) return bad('A scheme counted in cartons needs “Pieces in one carton”.');
+      if (num(d.pcsPerBox) > 0 && num(d.pcsPerCarton) > 0 && num(d.pcsPerCarton) < num(d.pcsPerBox)) return bad('A carton cannot hold fewer pieces than one box.');
+      if (num(d.schDisc) > 100) return bad('Scheme discount cannot be more than 100%.');
       if (id) {
         if (E.itemKey(it.name) !== E.itemKey(d.name)) S.vouchers.forEach((v) => { if (STOCK_TYPES.includes(v.type) && (v.lines || []).some((l) => E.itemKey(l.desc) === key)) { v.lines.forEach((l) => { if (E.itemKey(l.desc) === key) l.desc = d.name; }); A.store.enqueue({ kind: 'voucher', id: v.id }); } });
         S.items[S.items.findIndex((x) => x.id === id)] = rec;
@@ -221,7 +234,7 @@
     S.vouchers.forEach((v) => {
       if ((v.type !== 'sale' && v.type !== 'purchase') || v.date < from || v.date > to) return;
       const c = E.calcLines(v.lines || [], false, v.taxMode);
-      (v.lines || []).forEach((l, i) => { if (E.itemKey(l.desc) !== key) return; const a = c.lines[i] ? num(c.lines[i].amount) : 0; if (v.type === 'sale') { sQty += num(l.qty); sVal += a; } else { pQty += num(l.qty); pVal += a; } });
+      (v.lines || []).forEach((l, i) => { if (E.itemKey(l.desc) !== key) return; const a = c.lines[i] ? num(c.lines[i].amount) : 0; if (v.type === 'sale') { sQty += E.lineQty(l); sVal += a; } else { pQty += E.lineQty(l); pVal += a; } });
     });
     const sr = num(it.saleRate), pr = num(it.purchaseRate), unit = esc(it.unit || '');
     const margin = sr > 0 && pr > 0 ? (((sr - pr) / sr) * 100).toFixed(1) + '%' : '—';
@@ -231,7 +244,7 @@
     const nudge = miss.length ? '<div class="note imp">This item still needs: <b>' + miss.join(', ') + '</b>. <button type="button" class="lnk" data-act="editItem" data-id="' + id + '">Add details</button></div>' : '';
     const low = (st === 'low' || st === 'out') ? '<div class="note imp">Stock is ' + (st === 'out' ? 'finished' : 'low') + ': ' + m.onHand + ' ' + unit + ' in hand, minimum ' + num(it.minQty) + '.' + (rq ? ' Suggested order: <b>' + rq + ' ' + unit + '</b>.' : '') + '</div>' : '';
     const tiles = '<div class="tiles t4">'
-      + (svc ? tile('Type', 'Service', 'No stock kept') : tile('Stock in hand', m.onHand + ' ' + unit, 'Opening ' + m.open + ' · in ' + m.inQty + ' · out ' + m.outQty, m.onHand < 0 ? 'neg' : ''))
+      + (svc ? tile('Type', 'Service', 'No stock kept') : tile('Stock in hand', m.onHand + ' ' + unit, (num(it.pcsPerCarton) > 0 && m.onHand >= 0 ? Math.floor(m.onHand / num(it.pcsPerCarton)) + ' ctn + ' + r2(m.onHand % num(it.pcsPerCarton)) + ' pcs · ' : '') + 'Opening ' + m.open + ' · in ' + m.inQty + ' · out ' + m.outQty, m.onHand < 0 ? 'neg' : ''))
       + (svc ? '' : tile('Stock value', '₹ ' + fmt(Math.max(0, m.onHand) * pr), 'At purchase rate'))
       + tile('Selling rate', sr ? '₹ ' + fmt(sr) : '—', it.mrp ? 'MRP ₹ ' + fmt(it.mrp) : 'Before GST')
       + tile('Purchase rate', pr ? '₹ ' + fmt(pr) : '—', 'Margin ' + margin)
@@ -242,6 +255,7 @@
       + panel('Basic details', '<dl class="kvs">' + kv('Item code', esc(it.code)) + kv('Barcode', esc(it.barcode)) + kv('Group', esc(it.group)) + kv('Brand', esc(it.brand)) + kv('Type', svc ? 'Service' : 'Goods') + kv('Status', it.active === false ? 'Inactive' : 'Active') + kv('Notes', esc(it.notes)) + '</dl>')
       + panel('Tax', '<dl class="kvs">' + kv(svc ? 'SAC' : 'HSN', esc(it.hsn)) + kv('Applicability', TAXL[it.taxType || 'taxable']) + kv('GST rate', gstText(it)) + kv('Cess', num(it.cess) ? num(it.cess) + '%' : '') + '</dl>')
       + panel('Stock control', svc ? '<p class="muted">Services have no stock.</p>' : '<dl class="kvs">' + kv('Unit', unit) + kv('Minimum stock', num(it.minQty) ? num(it.minQty) + ' ' + unit : '') + kv('Maximum stock', num(it.maxQty) ? num(it.maxQty) + ' ' + unit : '') + kv('Reorder qty', num(it.reorderQty) ? num(it.reorderQty) + ' ' + unit : '') + kv('Rack / location', esc(it.location)) + '</dl>')
+      + (!svc && (num(it.pcsPerCarton) || num(it.pcsPerBox) || num(it.wsRate) || num(it.schFree) || num(it.schDisc)) ? panel('Wholesale packing and scheme', '<dl class="kvs">' + kv('Pieces per box', num(it.pcsPerBox) || '') + kv('Pieces per carton', num(it.pcsPerCarton) || '') + kv('Wholesale rate', num(it.wsRate) ? '₹ ' + fmt(it.wsRate) + ' per ' + unit : '') + kv('Scheme', num(it.schFree) ? 'Buy ' + num(it.schBuy) + ' ' + (it.schBuyUnit === 'ctn' ? 'cartons' : 'pieces') + ', get ' + num(it.schFree) + ' pieces free' : '') + kv('Scheme discount', num(it.schDisc) ? num(it.schDisc) + '%' : '') + '</dl>') : '')
       + '</div>';
     const mvs = svc ? { rows: [] } : E.itemMoves(S, it.name);
     const rows = mvs.rows.slice().reverse().slice(0, 15).map((r) => { const p = A.idx.partyById.get(r.partyId); return '<tr><td>' + fdate(r.date) + '</td><td><button type="button" class="lnk" data-act="vView" data-id="' + r.vid + '">' + esc(r.no) + '</button></td><td>' + esc(E.TYPE_LABEL[r.type] || r.type) + '</td><td>' + (p ? '<a class="lnk" href="#party-' + p.id + '">' + esc(p.name) + '</a>' : '—') + '</td><td class="n">' + (r.inQty || '') + '</td><td class="n">' + (r.outQty || '') + '</td><td class="n">' + r.bal + '</td></tr>'; }).join('');

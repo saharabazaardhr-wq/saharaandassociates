@@ -359,18 +359,21 @@
   A.dayList = dayList;
 
   // ---------- Parties ----------
+  const TRADE_LABEL = { Wholesale: 'Wholesale', Retail: 'Retail', Supply: 'Supply' };
+  const tradeChip = (p) => (p && p.tradeType ? ' ' + chip(TRADE_LABEL[p.tradeType] || p.tradeType, p.tradeType === 'Wholesale' ? 'good' : '') : '');
+  A.tradeChip = tradeChip;
   function partyListHTML() {
     const q = A.ui.partyQ.toLowerCase(), t = A.ui.partyT, st = A.stats();
-    let ps = st.parties.filter((x) => (t === 'all' || (t === 'cust' ? x.p.type !== 'Supplier' : x.p.type !== 'Customer')) && (!q || (x.p.name + ' ' + x.p.gstin + ' ' + x.p.city + ' ' + x.p.phone).toLowerCase().includes(q)));
+    let ps = st.parties.filter((x) => (t === 'all' || (t === 'ws' ? x.p.tradeType === 'Wholesale' : t === 'cust' ? x.p.type !== 'Supplier' : x.p.type !== 'Customer')) && (!q || (x.p.name + ' ' + x.p.gstin + ' ' + x.p.city + ' ' + x.p.phone).toLowerCase().includes(q)));
     ps = ps.sort((a, b) => a.p.name.localeCompare(b.p.name));
     if (!ps.length) return empty(A.S.parties.length ? 'No party matches.' : 'No parties yet. Add your first customer or supplier.');
-    return '<div class="scroll"><table class="tbl"><thead><tr><th>Party</th><th>Type</th><th>GSTIN</th><th>City</th><th>Phone</th><th class="n">Credit days</th><th class="n">Balance</th><th></th></tr></thead><tbody>' + ps.map((x) => '<tr><td><a class="lnk b" href="#party-' + x.p.id + '">' + esc(x.p.name) + '</a></td><td>' + chip(x.p.type, x.p.type === 'Customer' ? 'cust' : x.p.type === 'Supplier' ? 'supp' : '') + '</td><td class="mono">' + esc(x.p.gstin || '—') + '</td><td>' + esc(x.p.city || '—') + '</td><td>' + esc(x.p.phone || '—') + '</td><td class="n">' + num(x.p.creditDays) + '</td><td class="n">' + dc(x.bal) + '</td><td><div class="ra"><a class="lnk" href="#party-' + x.p.id + '">Profile</a><button type="button" class="lnk" data-act="goLedger" data-id="' + x.p.id + '">Ledger</button></div></td></tr>').join('') + '</tbody></table></div>';
+    return '<div class="scroll"><table class="tbl"><thead><tr><th>Party</th><th>Type</th><th>GSTIN</th><th>City</th><th>Phone</th><th class="n">Credit days</th><th class="n">Balance</th><th></th></tr></thead><tbody>' + ps.map((x) => '<tr><td><a class="lnk b" href="#party-' + x.p.id + '">' + esc(x.p.name) + '</a></td><td>' + chip(x.p.type, x.p.type === 'Customer' ? 'cust' : x.p.type === 'Supplier' ? 'supp' : '') + tradeChip(x.p) + '</td><td class="mono">' + esc(x.p.gstin || '—') + '</td><td>' + esc(x.p.city || '—') + '</td><td>' + esc(x.p.phone || '—') + '</td><td class="n">' + num(x.p.creditDays) + '</td><td class="n">' + dc(x.bal) + '</td><td><div class="ra"><a class="lnk" href="#party-' + x.p.id + '">Profile</a><button type="button" class="lnk" data-act="goLedger" data-id="' + x.p.id + '">Ledger</button></div></td></tr>').join('') + '</tbody></table></div>';
   }
   A.partyList = partyListHTML;
   A.pages.parties = function () {
     const seg = (v, l) => '<button type="button" class="seg ' + (A.ui.partyT === v ? 'on' : '') + '" data-act="partyT" data-t="' + v + '">' + l + '</button>';
     return pageHead('Party Profiles', 'Customers and suppliers with GST, credit terms and balances.', '<button type="button" class="btn pri" data-act="newParty">＋ New party</button>')
-      + panel('', '<div class="filters"><input type="search" data-f="partyQ" placeholder="Search name, GSTIN, city or phone" value="' + esc(A.ui.partyQ) + '" aria-label="Search parties"></div><div class="segs">' + seg('all', 'All') + seg('cust', 'Customers') + seg('supp', 'Suppliers') + '</div><div id="listArea">' + partyListHTML() + '</div>');
+      + panel('', '<div class="filters"><input type="search" data-f="partyQ" placeholder="Search name, GSTIN, city or phone" value="' + esc(A.ui.partyQ) + '" aria-label="Search parties"></div><div class="segs">' + seg('all', 'All') + seg('cust', 'Customers') + seg('supp', 'Suppliers') + seg('ws', 'Wholesale') + '</div><div id="listArea">' + partyListHTML() + '</div>');
   };
 
   A.pages.partyProfile = function (id) {
@@ -389,7 +392,7 @@
     const rt = recent.length ? '<div class="scroll"><table class="tbl compact"><thead><tr><th>Date</th><th>Type</th><th>No.</th><th class="n">Debit</th><th class="n">Credit</th></tr></thead><tbody>' + recent.map((r) => '<tr><td>' + fdate(r.date) + '</td><td>' + typeChip(r.type) + '</td><td>' + viewBtn(r.vid, r.no) + '</td><td class="n">' + (r.dr ? fmt(r.dr) : '') + '</td><td class="n">' + (r.cr ? fmt(r.cr) : '') + '</td></tr>').join('') + '</tbody></table></div>' : empty('No transactions yet.');
     const kv = (k, v) => v ? '<div class="kv"><dt>' + k + '</dt><dd>' + v + '</dd></div>' : '';
     const addr = [p.address, [p.city, p.state, p.pin].filter(Boolean).join(', ')].filter(Boolean).map(esc).join('<br>');
-    const det = '<dl class="kvs">' + kv('GSTIN', p.gstin ? '<span class="mono">' + esc(p.gstin) + '</span>' : '') + kv('PAN', p.pan ? '<span class="mono">' + esc(p.pan) + '</span>' : '') + kv('State', p.state ? esc(p.state) + ' (' + esc(p.stateCode) + ')' : '') + kv('Contact', esc(p.contactPerson)) + kv('Phone', esc(p.phone)) + kv('Email', esc(p.email)) + kv('Address', addr) + kv('Credit terms', num(p.creditDays) + ' days' + (num(p.creditLimit) ? ' · limit ₹ ' + fmt(p.creditLimit) : '')) + kv('Opening balance', num(p.opening) ? fmt(p.opening) + ' ' + p.openingType : '') + kv('Bank', [p.bankName, p.bankAcc, p.ifsc].filter(Boolean).map(esc).join(' · ')) + kv('Notes', esc(p.notes)) + '</dl>';
+    const det = '<dl class="kvs">' + kv('GSTIN', p.gstin ? '<span class="mono">' + esc(p.gstin) + '</span>' : '') + kv('PAN', p.pan ? '<span class="mono">' + esc(p.pan) + '</span>' : '') + kv('State', p.state ? esc(p.state) + ' (' + esc(p.stateCode) + ')' : '') + kv('Contact', esc(p.contactPerson)) + kv('Phone', esc(p.phone)) + kv('Email', esc(p.email)) + kv('Address', addr) + kv('Trade type', p.tradeType ? esc(TRADE_LABEL[p.tradeType] || p.tradeType) + (p.tradeType === 'Wholesale' && (num(p.defTd) || num(p.defSch)) ? ' · default trade discount ' + num(p.defTd) + '%, scheme ' + num(p.defSch) + '%' : '') : '') + kv('Credit terms', num(p.creditDays) + ' days' + (num(p.creditLimit) ? ' · limit ₹ ' + fmt(p.creditLimit) : '')) + kv('Opening balance', num(p.opening) ? fmt(p.opening) + ' ' + p.openingType : '') + kv('Bank', [p.bankName, p.bankAcc, p.ifsc].filter(Boolean).map(esc).join(' · ')) + kv('Notes', esc(p.notes)) + '</dl>';
     const over = p.creditLimit && kind === 'Dr' && bal > num(p.creditLimit);
     const acts = '<button type="button" class="btn" data-act="goLedger" data-id="' + id + '">Open ledger</button><button type="button" class="btn" data-act="partyStatement" data-id="' + id + '">⬇ Statement PDF</button>' + (p.type !== 'Supplier' ? '<button type="button" class="btn" data-act="newVParty" data-t="sale" data-id="' + id + '">New sale</button><button type="button" class="btn" data-act="newVParty" data-t="receipt" data-id="' + id + '">Receipt</button>' : '') + (p.type !== 'Customer' ? '<button type="button" class="btn" data-act="newVParty" data-t="purchase" data-id="' + id + '">New purchase</button><button type="button" class="btn" data-act="newVParty" data-t="payment" data-id="' + id + '">Payment</button>' : '') + '<button type="button" class="btn pri" data-act="editParty" data-id="' + id + '">Edit profile</button>';
     return '<a class="back" href="#parties">‹ Party Profiles</a>' + pageHead(esc(p.name), chip(p.type, p.type === 'Customer' ? 'cust' : p.type === 'Supplier' ? 'supp' : '') + (p.gstin ? ' <span class="mono">' + esc(p.gstin) + '</span>' : ' <span class="muted">No GSTIN</span>') + (over ? ' ' + chip('Over credit limit', 'bad') : ''), acts)
@@ -422,7 +425,7 @@
     const L = A.ui.led, S = A.S, key = L.key;
     const led = E.ledger(S, A.idx, key, L.from, L.to);
     const isP = key[0] === 'p', p = isP ? A.idx.partyById.get(key.slice(2)) : null;
-    const head = p ? '<div class="ledhead"><b>' + esc(p.name) + '</b>' + (p.gstin ? ' · <span class="mono">' + esc(p.gstin) + '</span>' : '') + (p.phone ? ' · ' + esc(p.phone) : '') + (p.city ? ' · ' + esc(p.city) : '') + '</div>' : '<div class="ledhead"><b>' + esc(E.nameOf(A.idx, key)) + '</b></div>';
+    const head = p ? '<div class="ledhead"><b>' + esc(p.name) + '</b>' + tradeChip(p) + (p.gstin ? ' · <span class="mono">' + esc(p.gstin) + '</span>' : '') + (p.phone ? ' · ' + esc(p.phone) : '') + (p.city ? ' · ' + esc(p.city) : '') + '</div>' : '<div class="ledhead"><b>' + esc(E.nameOf(A.idx, key)) + '</b></div>';
     const rows = led.rows.map((r) => '<tr><td>' + fdate(r.date) + '</td><td>' + esc(r.particulars) + (r.narration ? '<div class="muted sm">' + esc(r.narration) + '</div>' : '') + '</td><td>' + typeChip(r.type) + '</td><td>' + viewBtn(r.vid, r.no) + '</td><td class="n">' + (r.dr ? fmt(r.dr) : '') + '</td><td class="n">' + (r.cr ? fmt(r.cr) : '') + '</td><td class="n">' + dc(r.bal) + '</td></tr>').join('');
     return head + '<div class="scroll"><table class="tbl ledger"><thead><tr><th>Date</th><th>Particulars</th><th>Type</th><th>Voucher</th><th class="n">Debit</th><th class="n">Credit</th><th class="n">Balance</th></tr></thead><tbody><tr class="open"><td></td><td colspan="5"><i>Opening balance</i></td><td class="n">' + dc(led.opening) + '</td></tr>' + (rows || '<tr><td colspan="7">' + empty('No transactions in this period.') + '</td></tr>') + '</tbody><tfoot><tr><td></td><td colspan="3">Total for period</td><td class="n">' + fmt(led.dr) + '</td><td class="n">' + fmt(led.cr) + '</td><td></td></tr><tr class="grand"><td></td><td colspan="5">Closing balance</td><td class="n">' + dc(led.closing) + '</td></tr></tfoot></table></div>';
   }
@@ -761,7 +764,7 @@
   const NAV = [
     ['Overview', [['dashboard', 'Dashboard']]],
     ['Transactions', [['quotes', 'Quotations'], ['sales', 'Sales'], ['purchases', 'Purchases'], ['po', 'Purchase Orders'], ['receipts', 'Receipts'], ['payments', 'Payments'], ['expenses', 'Expenses'], ['contra', 'Contra'], ['cnotes', 'Credit Notes'], ['dnotes', 'Debit Notes'], ['journals', 'Journal'], ['daybook', 'Day Book']]],
-    ['Stock', [['items', 'Inventory']]],
+    ['Stock', [['items', 'Inventory'], ['wholesale', 'Wholesale & Distributor']]],
     ['Parties', [['parties', 'Party Profiles'], ['ledger', 'Party Ledger'], ['debtors', 'Sundry Debtors'], ['reminders', 'Payment Reminders'], ['creditors', 'Sundry Creditors']]],
     ['Statements', [['insights', 'Insights'], ['pnl', 'Profit & Loss'], ['balance-sheet', 'Balance Sheet'], ['trial-balance', 'Trial Balance']]],
     ['Accounts', [['recon', 'Bank Reconciliation'], ['assets', 'Fixed Assets']]],
@@ -787,6 +790,7 @@
     expenses: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 10h18M7 15h4"/>',
     contra: '<path d="M17 3l4 4-4 4"/><path d="M3 11V9a2 2 0 0 1 2-2h16"/><path d="M7 21l-4-4 4-4"/><path d="M21 13v2a2 2 0 0 1-2 2H3"/>',
     daybook: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4z"/><path d="M9 4v16M12.5 9h4"/>',
+    wholesale: '<rect x="2" y="8" width="12" height="9" rx="1.4"/><path d="M14 11h4l3 3v3h-7"/><circle cx="6" cy="18.5" r="1.8"/><circle cx="17" cy="18.5" r="1.8"/><path d="M6 8V5h5v3"/>',
     items: '<path d="M3 7.5L12 3l9 4.5v9L12 21l-9-4.5v-9z"/><path d="M3 7.5L12 12l9-4.5M12 12v9"/>',
     parties: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/>',
     ledger: '<path d="M7 3h8l4 4v14H7V3z"/><path d="M15 3v4h4M10 12h6M10 16h6"/>',
