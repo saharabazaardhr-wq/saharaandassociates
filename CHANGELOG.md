@@ -5,7 +5,9 @@ Write each change under "Unreleased" while you work. `tools/release.sh` turns it
 
 ## Unreleased
 
-(nothing yet)
+- Open any line of the Balance Sheet, Profit & Loss (trading account too) and Trial Balance, the way Tally does. A group heading (Sundry Debtors, Current Liabilities, Sales Accounts...) opens a Group Summary with every ledger's opening, debit, credit and closing; a ledger line opens its Ledger with all vouchers; a voucher opens in the viewer. Opening/closing stock lines open Inventory and the net profit line opens Profit & Loss.
+- A "Back to ..." bar with a clickable path (Balance Sheet > Sundry Debtors > party) shows on the pages you reach this way. Esc also goes back one level (an open voucher or form closes first).
+- Ledgers of income and expense accounts (sales, purchases, expenses) now start at zero on 1 April of each financial year, so their ledger total matches the Profit & Loss line. Balance sheet ledgers still carry their balance forward.
 
 ## 2.9.1 (2026-12-19)
 

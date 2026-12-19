@@ -571,3 +571,13 @@ table.lines.ws { min-width: 1130px; }
 .rolec { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border: 1px solid var(--line2, var(--line)); border-radius: 10px; }
 .rolec span { color: var(--muted); font-size: 13px; }
 @media (max-width: 860px) { .ucard .uact { width: 100%; } .ucard .uact .btn, .ucard .uact .ulab { flex: 1 1 auto; } .ucard .uact select { width: 100%; } .ucard .ulab { flex: 1 1 100%; } }
+
+/* ---- Open a statement line like Tally (drill.js) ---- */
+.stmt .dl { text-align: left; font: inherit; color: inherit; padding: 0; background: none; border: 0; cursor: pointer; }
+.stmt .dl:hover, .stmt .dl:focus-visible { color: var(--accent, #1f5d45); text-decoration: underline; }
+.stmt tr.sec .dl { font-weight: 700; }
+.trail { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.trail .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; flex: 1 1 200px; }
+.trail .crumbs .lnk { padding: 0; }
+.trail .sepc { color: var(--muted); }
+@media print { .trail { display: none !important; } }

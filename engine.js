@@ -362,7 +362,10 @@
 
   /** Statement for one ledger (party or account) between from..to. */
   function ledger(state, idx, key, from, to) {
-    const before = from ? sumRange(idx, key, null, addDays(from, -1)) : { dr: 0, cr: 0 };
+    // a profit and loss ledger (sales, purchases, expenses) starts again with each financial year; a balance sheet ledger carries its balance forward
+    const acc = key[0] === 'a' ? idx.acctById.get(key.slice(2)) : null;
+    const nomFrom = acc && isNominal(acc.group) && from ? fyRange(fyStartYear(from)).from : null;
+    const before = from ? sumRange(idx, key, nomFrom, addDays(from, -1)) : { dr: 0, cr: 0 };
     const opening = r2(openingOf(idx, key) + before.dr - before.cr);
     let run = opening, dr = 0, cr = 0;
     const rows = [];
@@ -520,10 +523,10 @@
       put(side, sec, sec + ' (' + cnt[sec] + (cnt[sec] === 1 ? ' party)' : ' parties)'), grp[sec], { link: sec });
     });
     const P = pnl(state, idx, sy);
-    put('A', 'Closing Stock', 'Closing stock', P.closing);
+    put('A', 'Closing Stock', 'Closing stock', P.closing, { go: 'inventory' });
     const bf = r2(priorProfit(state, idx, sy) + stockOpening(state, sy) - num(state.stock.opening));
     put('L', 'Reserves & Surplus', 'Profit & Loss A/c (brought forward)', bf);
-    put('L', 'Reserves & Surplus', P.net >= 0 ? 'Net profit for the year' : 'Net loss for the year', P.net);
+    put('L', 'Reserves & Surplus', P.net >= 0 ? 'Net profit for the year' : 'Net loss for the year', P.net, { go: 'pnl' });
     const od = openingDifference(state, idx);
     put('L', 'Difference in opening balances', 'Opening balances do not tally', od.diff);
     const pack = (m, order) => order.filter((s) => m.has(s)).map((s) => ({ section: s, lines: m.get(s), total: tot(m.get(s)) }));
@@ -553,7 +556,7 @@
     const order = GROUP_ORDER.concat(['Sundry Debtors', 'Sundry Creditors']);
     rows.sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
     const so = stockOpening(state, sy);
-    if (so) rows.push({ group: 'Stock-in-hand', name: 'Opening stock', dr: so, cr: 0 });
+    if (so) rows.push({ group: 'Stock-in-hand', name: 'Opening stock', dr: so, cr: 0, go: 'inventory' });
     const bf = r2(priorProfit(state, idx, sy) + so - num(state.stock.opening));
     if (Math.abs(bf) > 0.004) rows.push({ group: 'Capital Account', name: 'Profit & Loss A/c (brought forward)', dr: bf < 0 ? -bf : 0, cr: bf > 0 ? bf : 0 });
     const od = openingDifference(state, idx).diff;

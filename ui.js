@@ -123,6 +123,8 @@
   A.KEY_ROUTE = KEY_ROUTE;
   const pageHead = (title, sub, actions) => '<div class="phead"><div><h1>' + title + (KEY_TITLE[title] ? ' <kbd class="hk" title="Shortcut key">' + KEY_TITLE[title] + '</kbd>' : '') + '</h1>' + (sub ? '<p class="sub">' + sub + '</p>' : '') + '</div><div class="pact">' + (actions || '') + '</div></div>';
   const chip = (txt, cls) => '<span class="chip ' + (cls || '') + '">' + txt + '</span>';
+  // a statement line you can open, like Tally: ledger (k), group of ledgers (g, scope bs or tb) or another page (r). See drill.js.
+  const dl = (label, o) => '<button type="button" class="lnk dl" data-act="drill"' + (o.k ? ' data-k="' + esc(o.k) + '"' : '') + (o.g ? ' data-g="' + esc(o.g) + '" data-scope="' + (o.scope || 'bs') + '"' : '') + (o.r ? ' data-r="' + o.r + '"' : '') + ' title="Open">' + label + '</button>';
   A.u.chip = chip; A.u.panel = panel; A.u.pageHead = pageHead;
   const typeChip = (t) => chip(E.TYPE_LABEL[t], 't-' + t);
   A.u.tile = tile; A.u.panel = panel; A.u.chip = chip;
@@ -455,10 +457,10 @@
   // ---------- Profit & Loss ----------
   A.pages.pnl = function () {
     const P = E.pnl(A.S, A.idx, A.ui.fy);
-    const ln = (l) => '<tr class="l"><td class="in">' + esc(l.name) + '</td><td class="n">' + fmt(l.amt) + '</td></tr>';
+    const ln = (l) => '<tr class="l"><td class="in">' + dl(esc(l.name), { k: 'a:' + l.id }) + '</td><td class="n">' + fmt(l.amt) + '</td></tr>';
     const sub = (t, a, cls) => '<tr class="sub ' + (cls || '') + '"><td>' + t + '</td><td class="n">' + fmt(a) + '</td></tr>';
     const hd = (t) => '<tr class="sec"><td colspan="2">' + t + '</td></tr>';
-    const stockRow = (label, val) => '<tr class="l"><td class="in">' + label + '</td><td class="n">' + fmt(val) + '</td></tr>';
+    const stockRow = (label, val) => '<tr class="l"><td class="in">' + dl(label, { r: 'inventory' }) + '</td><td class="n">' + fmt(val) + '</td></tr>';
     const trading = '<table class="tbl stmt"><tbody>' + hd('Income')
       + P.sales.map(ln).join('') + P.dinc.map(ln).join('') + stockRow('Closing stock', P.closing) + sub('Total income', P.trCr)
       + hd('Cost of goods')
@@ -478,7 +480,7 @@
   // ---------- Balance sheet ----------
   A.pages['balance-sheet'] = function () {
     const B = E.balanceSheet(A.S, A.idx, A.ui.fy);
-    const side = (secs, total, label) => '<table class="tbl stmt"><thead><tr><th>' + label + '</th><th class="n">₹</th></tr></thead><tbody>' + (secs.length ? secs.map((s) => '<tr class="sec"><td>' + esc(s.section) + '</td><td class="n">' + (s.lines.length > 1 ? fmt(s.total) : '') + '</td></tr>' + s.lines.map((l) => '<tr class="l"><td class="in">' + esc(l.name) + '</td><td class="n">' + (s.lines.length > 1 ? '' : '') + fmt(l.amt) + '</td></tr>').join('')).join('') : '<tr><td colspan="2">' + empty('Nothing to show.') + '</td></tr>') + '</tbody><tfoot><tr class="grand"><td>Total</td><td class="n">' + fmt(total) + '</td></tr></tfoot></table>';
+    const side = (secs, total, label) => '<table class="tbl stmt"><thead><tr><th>' + label + '</th><th class="n">₹</th></tr></thead><tbody>' + (secs.length ? secs.map((s) => '<tr class="sec"><td>' + (E.GROUPS[s.section] ? dl(esc(s.section), { g: s.section, scope: 'bs' }) : esc(s.section)) + '</td><td class="n">' + (s.lines.length > 1 ? fmt(s.total) : '') + '</td></tr>' + s.lines.map((l) => '<tr class="l"><td class="in">' + (l.key ? dl(esc(l.name), { k: l.key }) : l.link ? dl(esc(l.name), { g: l.link, scope: 'bs' }) : l.go ? dl(esc(l.name), { r: l.go }) : esc(l.name)) + '</td><td class="n">' + fmt(l.amt) + '</td></tr>').join('')).join('') : '<tr><td colspan="2">' + empty('Nothing to show.') + '</td></tr>') + '</tbody><tfoot><tr class="grand"><td>Total</td><td class="n">' + fmt(total) + '</td></tr></tfoot></table>';
     const status = B.tally ? chip('Balance sheet tallies', 'good') : chip('Difference ' + fmt(B.liabTotal - B.assetTotal), 'bad');
     const warn = Math.abs(B.openingDiff) > 0.005 ? '<div class="note bad">Opening balances do not tally by ₹ ' + fmt(Math.abs(B.openingDiff)) + '. The difference is shown on the liabilities side. Correct it in Ledgers (capital or opening balances) or in Company Profile (opening stock).</div>' : '';
     return pageHead('Balance Sheet', 'As on ' + fdate(B.to) + ' · ' + fyTxt() + ' ' + status, A.repBtns('bs') + '<button type="button" class="btn" data-act="csv" data-k="bs">Download CSV</button>') + warn
@@ -489,7 +491,7 @@
   A.pages['trial-balance'] = function () {
     const T = E.trialBalance(A.S, A.idx, A.ui.fy);
     let g = null, rows = '';
-    T.rows.forEach((r) => { if (r.group !== g) { g = r.group; rows += '<tr class="sec"><td colspan="3">' + esc(g) + '</td></tr>'; } rows += '<tr class="l"><td class="in">' + esc(r.name) + '</td><td class="n">' + (r.dr ? fmt(r.dr) : '') + '</td><td class="n">' + (r.cr ? fmt(r.cr) : '') + '</td></tr>'; });
+    T.rows.forEach((r) => { if (r.group !== g) { g = r.group; rows += '<tr class="sec"><td colspan="3">' + (E.GROUPS[g] || g === 'Sundry Debtors' || g === 'Sundry Creditors' ? dl(esc(g), { g, scope: 'tb' }) : esc(g)) + '</td></tr>'; } rows += '<tr class="l"><td class="in">' + (r.key ? dl(esc(r.name), { k: r.key }) : r.link ? dl(esc(r.name), { g: r.link, scope: 'tb' }) : r.go ? dl(esc(r.name), { r: r.go }) : esc(r.name)) + '</td><td class="n">' + (r.dr ? fmt(r.dr) : '') + '</td><td class="n">' + (r.cr ? fmt(r.cr) : '') + '</td></tr>'; });
     return pageHead('Trial Balance', 'Debit and credit totals of every ledger · ' + fyTxt() + ' ' + (T.tally ? chip('Debits equal credits', 'good') : chip('Does not tally', 'bad')), A.repBtns('tb') + '<button type="button" class="btn" data-act="csv" data-k="tb">Download CSV</button>')
       + panel('', '<div class="scroll"><table class="tbl stmt"><thead><tr><th>Ledger</th><th class="n">Debit ₹</th><th class="n">Credit ₹</th></tr></thead><tbody>' + rows + '</tbody><tfoot><tr class="grand"><td>Total</td><td class="n">' + fmt(T.dr) + '</td><td class="n">' + fmt(T.cr) + '</td></tr></tfoot></table></div>');
   };
